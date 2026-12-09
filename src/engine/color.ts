@@ -23,16 +23,19 @@ export function linearRgbToHex(color: Rgb): string {
   return `#${channel(color[0])}${channel(color[1])}${channel(color[2])}`
 }
 
-export function linearRgbToOklab(color: Rgb): Rgb {
-  const [r, g, b] = color
+export function linearRgbToOklabInto(out: Float64Array, r: number, g: number, b: number): void {
   const long = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
   const medium = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
   const short = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-  return [
-    0.2104542553 * long + 0.793617785 * medium - 0.0040720468 * short,
-    1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short,
-    0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short,
-  ]
+  out[0] = 0.2104542553 * long + 0.793617785 * medium - 0.0040720468 * short
+  out[1] = 1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short
+  out[2] = 0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short
+}
+
+export function linearRgbToOklab(color: Rgb): Rgb {
+  const out = new Float64Array(3)
+  linearRgbToOklabInto(out, color[0], color[1], color[2])
+  return [out[0], out[1], out[2]]
 }
 
 export function relativeLuminance(color: Rgb): number {

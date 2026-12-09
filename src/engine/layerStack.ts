@@ -1,4 +1,4 @@
-import { linearRgbToOklab } from './color.ts'
+import { linearRgbToOklabInto } from './color.ts'
 import type { FrameConfig, Rgb } from './types.ts'
 
 export type ErrorMetric = 'linearRgb' | 'oklab'
@@ -24,6 +24,7 @@ export class LayerStack {
   private readonly weights: Float32Array
   private readonly metric: ErrorMetric
   private readonly scratch = new Float64Array(3)
+  private readonly labScratch = new Float64Array(3)
 
   constructor(
     resolution: number,
@@ -55,8 +56,10 @@ export class LayerStack {
     for (let pixel = 0; pixel < this.pixelCount; pixel++) {
       const base = pixel * 3
       if (metric === 'oklab') {
-        const lab = linearRgbToOklab([target[base], target[base + 1], target[base + 2]])
-        this.targetComparable.set(lab, base)
+        linearRgbToOklabInto(this.labScratch, target[base], target[base + 1], target[base + 2])
+        this.targetComparable[base] = this.labScratch[0]
+        this.targetComparable[base + 1] = this.labScratch[1]
+        this.targetComparable[base + 2] = this.labScratch[2]
       } else {
         this.targetComparable[base] = target[base]
         this.targetComparable[base + 1] = target[base + 1]
@@ -158,10 +161,10 @@ export class LayerStack {
     let second = green
     let third = blue
     if (this.metric === 'oklab') {
-      const lab = linearRgbToOklab([red, green, blue])
-      first = lab[0]
-      second = lab[1]
-      third = lab[2]
+      linearRgbToOklabInto(this.labScratch, red, green, blue)
+      first = this.labScratch[0]
+      second = this.labScratch[1]
+      third = this.labScratch[2]
     }
     const d0 = first - this.targetComparable[base]
     const d1 = second - this.targetComparable[base + 1]
