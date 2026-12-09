@@ -1,0 +1,6 @@
+.superpowers/
+node_modules/
+dist/
+fixture-out/
+*.local
+.DS_Store
