@@ -43,6 +43,7 @@ export const createProject = (
   totalBudgetMeters: defaultTotalBudgetMeters,
   layerBudgetMeters: [],
   progressBySequencesHash: {},
+  archivedResults: {},
 })
 
 export interface LoadedProjectData {
@@ -60,12 +61,21 @@ export async function loadProjectData(project: Project): Promise<LoadedProjectDa
   return { image, weights, target: computeTarget(image, project.crop, project.frame.simResolution) }
 }
 
+const invalidFileNameCharacters = /[\\/:*?"<>|\u0000-\u001f]/g
+const fallbackFileName = 'Projekt'
+const objectUrlRevokeDelayMs = 1000
+
+export const sanitizeFileName = (name: string): string => {
+  const cleaned = name.replace(invalidFileNameCharacters, '').trim()
+  return cleaned === '' ? fallbackFileName : cleaned
+}
+
 export function downloadProject(project: Project): void {
   const blob = new Blob([serializeProject(project)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `${project.name}.json`
+  link.download = `${sanitizeFileName(project.name)}.json`
   link.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), objectUrlRevokeDelayMs)
 }

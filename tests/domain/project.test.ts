@@ -72,6 +72,7 @@ const buildProject = (): Project => ({
   progressBySequencesHash: {
     [hashSequences(sequencesA)]: { position: 1, bookmarks: [0], blockSize: 10, tempoMs: 800 },
   },
+  archivedResults: {},
 })
 
 describe('project serialization', () => {
@@ -88,6 +89,55 @@ describe('project serialization', () => {
   it('parse rejects non-JSON and missing schemaVersion with German errors', () => {
     expect(() => parseProject('kein json')).toThrow(/Projektdatei/)
     expect(() => parseProject('{"id":"x"}')).toThrow(/Projektversion/)
+  })
+})
+
+describe('parseProject validation', () => {
+  const parseWith = (changes: Record<string, unknown>) => parseProject(JSON.stringify({ ...buildProject(), ...changes }))
+
+  it('defaults missing layerBudgetMeters, progress and archivedResults', () => {
+    const { layerBudgetMeters: _budgets, progressBySequencesHash: _progress, archivedResults: _archived, ...rest } = buildProject()
+    const parsed = parseProject(JSON.stringify(rest))
+    expect(parsed.layerBudgetMeters).toEqual([])
+    expect(parsed.progressBySequencesHash).toEqual({})
+    expect(parsed.archivedResults).toEqual({})
+  })
+
+  it('names the invalid field in a German message', () => {
+    expect(() => parseWith({ name: 5 })).toThrow('Ungültige Projektdatei: name fehlt oder ist ungültig.')
+    expect(() => parseWith({ background: 'rot' })).toThrow('Ungültige Projektdatei: background fehlt oder ist ungültig.')
+    expect(() => parseWith({ crop: { left: 'a', top: 0, size: 1 } })).toThrow(/crop/)
+    expect(() => parseWith({ frame: { ...buildProject().frame, pinCount: 2 } })).toThrow(/frame\.pinCount/)
+    expect(() => parseWith({ frame: { ...buildProject().frame, hoopDiameterMm: 0 } })).toThrow(/frame\.hoopDiameterMm/)
+    expect(() => parseWith({ numbering: { pinZeroIndex: 0, direction: 'up', firstLabel: 0 } })).toThrow(/numbering/)
+    expect(() => parseWith({ threads: [{ id: 'a', name: 'Rot', hex: 'red' }] })).toThrow(/threads/)
+    expect(() => parseWith({ metric: 'lab' })).toThrow(/metric/)
+    expect(() => parseWith({ totalBudgetMeters: -1 })).toThrow(/totalBudgetMeters/)
+  })
+
+  it('rejects an out-of-range pin in a result', () => {
+    const project = buildProject()
+    const badSequences = [{ start: { pin: 3, direction: 'cw' }, steps: [{ pin: 288, direction: 'cw' }] }]
+    expect(() => parseWith({ result: { ...project.result, sequences: badSequences } })).toThrow(
+      'Ungültige Projektdatei: result.sequences fehlt oder ist ungültig.',
+    )
+  })
+
+  it('rejects a bad direction in a result', () => {
+    const project = buildProject()
+    const badSequences = [{ start: { pin: 3, direction: 'left' }, steps: [] }]
+    expect(() => parseWith({ result: { ...project.result, sequences: badSequences } })).toThrow(/result\.sequences/)
+  })
+
+  it('rejects non-numeric line arrays in a result', () => {
+    const project = buildProject()
+    expect(() => parseWith({ result: { ...project.result, linesPerLayer: ['x'] } })).toThrow(/result\.linesPerLayer/)
+  })
+
+  it('validates archived results too', () => {
+    const project = buildProject()
+    const archived = { result: { ...project.result, metersPerLayer: 'x' }, threads: project.threads, frame: project.frame, archivedAt: 'x' }
+    expect(() => parseWith({ archivedResults: { abc: archived } })).toThrow(/archivedResults/)
   })
 })
 
@@ -116,6 +166,71 @@ describe('withNewResult', () => {
     expect(newHash in next.progressBySequencesHash).toBe(false)
     expect(project.result?.sequencesHash).toBe(oldHash)
     expect(Object.keys(project.progressBySequencesHash)).toEqual([oldHash])
+  })
+
+  it('archives a result that has spin progress with the current threads and frame', () => {
+    const base = buildProject()
+    const project = withNewResult({ ...base, result: undefined }, buildSolveResult(sequencesA))
+    const withProgress = {
+      ...project,
+      progressBySequencesHash: { [project.result!.sequencesHash]: { position: 2, bookmarks: [], blockSize: 1, tempoMs: 800 } },
+    }
+    const next = withNewResult(withProgress, buildSolveResult(sequencesB))
+    const archived = next.archivedResults[project.result!.sequencesHash]
+    expect(archived.result).toEqual(project.result)
+    expect(archived.threads).toEqual(project.threads)
+    expect(archived.frame).toEqual(project.frame)
+    expect(archived.threadsMayDiffer).toBeUndefined()
+    expect(typeof archived.archivedAt).toBe('string')
+    expect(next.progressBySequencesHash).toEqual(withProgress.progressBySequencesHash)
+    expect(next.result?.sequencesHash).toBe(hashSequences(sequencesB))
+  })
+
+  it('archives a result with only bookmarks as progress', () => {
+    const base = withNewResult({ ...buildProject(), result: undefined }, buildSolveResult(sequencesA))
+    const hash = base.result!.sequencesHash
+    const next = withNewResult(
+      { ...base, progressBySequencesHash: { [hash]: { position: 0, bookmarks: [3], blockSize: 1, tempoMs: 800 } } },
+      buildSolveResult(sequencesB),
+    )
+    expect(hash in next.archivedResults).toBe(true)
+  })
+
+  it('does not archive a result without spin progress', () => {
+    const base = withNewResult({ ...buildProject(), result: undefined, progressBySequencesHash: {} }, buildSolveResult(sequencesA))
+    const hash = base.result!.sequencesHash
+    const untouched = withNewResult(base, buildSolveResult(sequencesB))
+    expect(untouched.archivedResults).toEqual({})
+    const zeroProgress = withNewResult(
+      { ...base, progressBySequencesHash: { [hash]: { position: 0, bookmarks: [], blockSize: 1, tempoMs: 800 } } },
+      buildSolveResult(sequencesB),
+    )
+    expect(zeroProgress.archivedResults).toEqual({})
+  })
+
+  it('marks an archived result whose threads were edited afterwards', () => {
+    const base = withNewResult({ ...buildProject(), result: undefined }, buildSolveResult(sequencesA))
+    const hash = base.result!.sequencesHash
+    const edited = {
+      ...base,
+      threads: base.threads.map((thread, index) => (index === 0 ? { ...thread, hex: '#123456' } : thread)),
+      progressBySequencesHash: { [hash]: { position: 1, bookmarks: [], blockSize: 1, tempoMs: 800 } },
+    }
+    const next = withNewResult(edited, buildSolveResult(sequencesB))
+    expect(next.archivedResults[hash].threadsMayDiffer).toBe(true)
+    expect(next.archivedResults[hash].threads).toEqual(edited.threads)
+  })
+
+  it('keeps archived results across serialize and parse and across further recomputes', () => {
+    const base = withNewResult({ ...buildProject(), result: undefined }, buildSolveResult(sequencesA))
+    const hash = base.result!.sequencesHash
+    const archivedOnce = withNewResult(
+      { ...base, progressBySequencesHash: { [hash]: { position: 1, bookmarks: [], blockSize: 1, tempoMs: 800 } } },
+      buildSolveResult(sequencesB),
+    )
+    expect(parseProject(serializeProject(archivedOnce))).toEqual(archivedOnce)
+    const again = withNewResult(archivedOnce, buildSolveResult(sequencesA))
+    expect(hash in again.archivedResults).toBe(true)
   })
 
   it('does not persist stoppedBecause', () => {

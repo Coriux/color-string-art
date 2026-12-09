@@ -33,6 +33,15 @@ const speechGlobals = globalThis as SpeechGlobals
 
 const speechLanguage = 'de-DE'
 
+const minimumWatchdogMs = 3000
+const watchdogMsPerWord = 400
+const watchdogExtraMs = 1500
+
+const watchdogDelayMs = (text: string): number => {
+  const wordCount = text.split(/\s+/).filter((word) => word.length > 0).length
+  return Math.max(minimumWatchdogMs, wordCount * watchdogMsPerWord + watchdogExtraMs)
+}
+
 const pickGermanVoice = (synth: SpeechSynthesisLike): SpeechVoiceLike | undefined => {
   const voices = synth.getVoices()
   return voices.find((voice) => voice.lang === speechLanguage) ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('de'))
@@ -56,7 +65,9 @@ export const createSpeaker = (
     speak: (text) =>
       new Promise<void>((resolve) => {
         const utterance = new utteranceConstructor(text)
+        const watchdog = setTimeout(() => finish(), watchdogDelayMs(text))
         const finish = () => {
+          clearTimeout(watchdog)
           pendingResolvers.delete(finish)
           retainedUtterances.delete(utterance)
           resolve()

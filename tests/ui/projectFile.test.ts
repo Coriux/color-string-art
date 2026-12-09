@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createProject, downloadProject, sanitizeFileName } from '../../src/ui/projectFile.ts'
+
+afterEach(() => vi.useRealTimers())
+
+describe('sanitizeFileName', () => {
+  it('strips characters that are invalid on macOS and Windows and trims', () => {
+    expect(sanitizeFileName('  a/b\\c:d*e?f"g<h>i|j  ')).toBe('abcdefghij')
+  })
+
+  it('falls back to Projekt when nothing is left', () => {
+    expect(sanitizeFileName(' /:* ')).toBe('Projekt')
+    expect(sanitizeFileName('')).toBe('Projekt')
+  })
+
+  it('keeps ordinary names', () => {
+    expect(sanitizeFileName('Mein Fisch 2')).toBe('Mein Fisch 2')
+  })
+})
+
+describe('downloadProject', () => {
+  it('uses the sanitized name and revokes the object URL after 1000 ms', () => {
+    vi.useFakeTimers()
+    const createObjectURL = vi.fn(() => 'blob:test')
+    const revokeObjectURL = vi.fn()
+    Object.assign(URL, { createObjectURL, revokeObjectURL })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('ab.json')
+    })
+    const project = createProject('a/b', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
+    downloadProject(project)
+    expect(click).toHaveBeenCalledTimes(1)
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1000)
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:test')
+  })
+})

@@ -9,6 +9,23 @@ export interface SpinProgress {
   tempoMs: number
 }
 
+export interface ProjectResult {
+  sequences: LayerSequence[]
+  linesPerLayer: number[]
+  metersPerLayer: number[]
+  meanCoverage: number
+  sequencesHash: string
+  inputFingerprint?: string
+}
+
+export interface ArchivedResult {
+  result: ProjectResult
+  threads: Thread[]
+  frame: FrameConfig
+  archivedAt: string
+  threadsMayDiffer?: boolean
+}
+
 export interface Project {
   schemaVersion: 1
   id: string
@@ -24,15 +41,9 @@ export interface Project {
   metric: ErrorMetric
   totalBudgetMeters: number
   layerBudgetMeters: (number | undefined)[]
-  result?: {
-    sequences: LayerSequence[]
-    linesPerLayer: number[]
-    metersPerLayer: number[]
-    meanCoverage: number
-    sequencesHash: string
-    inputFingerprint?: string
-  }
+  result?: ProjectResult
   progressBySequencesHash: Record<string, SpinProgress>
+  archivedResults: Record<string, ArchivedResult>
 }
 
 const supportedSchemaVersion = 1
@@ -64,6 +75,105 @@ export const isResultCurrent = (project: Project): boolean =>
 
 export const serializeProject = (project: Project): string => JSON.stringify(project)
 
+const invalidField = (field: string): Error => new Error(`Ungültige Projektdatei: ${field} fehlt oder ist ungültig.`)
+
+type JsonObject = Record<string, unknown>
+
+const isObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isPositiveNumber = (value: unknown): value is number => isFiniteNumber(value) && value > 0
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.length > 0
+const isHexColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value)
+const isDirection = (value: unknown): boolean => value === 'cw' || value === 'ccw'
+const isNumberArray = (value: unknown): boolean => Array.isArray(value) && value.every(isFiniteNumber)
+const isErrorMetric = (value: unknown): boolean => value === 'linearRgb' || value === 'oklab'
+
+const requireField = (condition: boolean, field: string): void => {
+  if (!condition) throw invalidField(field)
+}
+
+const validateStep = (step: unknown, pinCount: number): boolean =>
+  isObject(step) && Number.isInteger(step.pin) && (step.pin as number) >= 0 && (step.pin as number) < pinCount && isDirection(step.direction)
+
+const validateSequences = (sequences: unknown, pinCount: number): boolean =>
+  Array.isArray(sequences) &&
+  sequences.every(
+    (sequence) =>
+      isObject(sequence) &&
+      validateStep(sequence.start, pinCount) &&
+      Array.isArray(sequence.steps) &&
+      sequence.steps.every((step) => validateStep(step, pinCount)),
+  )
+
+const validateFrame = (frame: unknown, prefix: string): FrameConfig => {
+  requireField(isObject(frame), prefix)
+  const fields = frame as JsonObject
+  requireField(Number.isInteger(fields.pinCount) && (fields.pinCount as number) >= 3, `${prefix}.pinCount`)
+  for (const key of ['hoopDiameterMm', 'nailDiameterMm', 'threadDiameterMm', 'minPinGap', 'simResolution']) {
+    requireField(isPositiveNumber(fields[key]), `${prefix}.${key}`)
+  }
+  return fields as unknown as FrameConfig
+}
+
+const validateThreads = (threads: unknown, prefix: string): Thread[] => {
+  requireField(
+    Array.isArray(threads) && threads.every((thread) => isObject(thread) && isNonEmptyString(thread.id) && typeof thread.name === 'string' && isHexColor(thread.hex)),
+    prefix,
+  )
+  return threads as Thread[]
+}
+
+const validateResult = (result: unknown, pinCount: number, prefix: string): ProjectResult => {
+  requireField(isObject(result), prefix)
+  const fields = result as JsonObject
+  requireField(validateSequences(fields.sequences, pinCount), `${prefix}.sequences`)
+  requireField(isNumberArray(fields.linesPerLayer), `${prefix}.linesPerLayer`)
+  requireField(isNumberArray(fields.metersPerLayer), `${prefix}.metersPerLayer`)
+  requireField(isFiniteNumber(fields.meanCoverage), `${prefix}.meanCoverage`)
+  requireField(isNonEmptyString(fields.sequencesHash), `${prefix}.sequencesHash`)
+  return fields as unknown as ProjectResult
+}
+
+const validateProgress = (progress: unknown): Record<string, SpinProgress> => {
+  if (progress === undefined) return {}
+  requireField(
+    isObject(progress) &&
+      Object.values(progress).every(
+        (entry) =>
+          isObject(entry) &&
+          isFiniteNumber(entry.position) &&
+          isNumberArray(entry.bookmarks) &&
+          isFiniteNumber(entry.blockSize) &&
+          isFiniteNumber(entry.tempoMs),
+      ),
+    'progressBySequencesHash',
+  )
+  return progress as Record<string, SpinProgress>
+}
+
+const validateArchivedResults = (archived: unknown): Record<string, ArchivedResult> => {
+  if (archived === undefined) return {}
+  requireField(isObject(archived), 'archivedResults')
+  const entries = Object.entries(archived as JsonObject).map(([hash, entry]) => {
+    const prefix = 'archivedResults'
+    requireField(isObject(entry) && typeof entry.archivedAt === 'string', prefix)
+    const fields = entry as JsonObject
+    const frame = validateFrame(fields.frame, `${prefix}.frame`)
+    const result = validateResult(fields.result, frame.pinCount, `${prefix}.result`)
+    const threads = validateThreads(fields.threads, `${prefix}.threads`)
+    const validated: ArchivedResult = { result, threads, frame, archivedAt: fields.archivedAt as string }
+    if (fields.threadsMayDiffer === true) validated.threadsMayDiffer = true
+    return [hash, validated] as const
+  })
+  return Object.fromEntries(entries)
+}
+
+const validateLayerBudgets = (budgets: unknown): (number | undefined)[] => {
+  if (budgets === undefined) return []
+  requireField(Array.isArray(budgets) && budgets.every((budget) => budget === null || budget === undefined || isFiniteNumber(budget)), 'layerBudgetMeters')
+  return (budgets as (number | null | undefined)[]).map((budget) => budget ?? undefined)
+}
+
 export const parseProject = (json: string): Project => {
   let parsed: unknown
   try {
@@ -80,22 +190,61 @@ export const parseProject = (json: string): Project => {
       `Unbekannte Projektversion ${String(schemaVersion)} – diese App kann nur Version ${supportedSchemaVersion} lesen.`,
     )
   }
-  const project = parsed as Project
-  return {
-    ...project,
-    layerBudgetMeters: project.layerBudgetMeters.map((budget) => budget ?? undefined),
+  const fields = parsed as JsonObject
+  for (const key of ['id', 'name', 'createdAt', 'sourceImageDataUrl', 'weightsPng']) {
+    requireField(key === 'name' ? typeof fields[key] === 'string' : isNonEmptyString(fields[key]), key)
   }
+  requireField(isHexColor(fields.background), 'background')
+  requireField(isObject(fields.crop) && ['left', 'top', 'size'].every((key) => isFiniteNumber((fields.crop as JsonObject)[key])), 'crop')
+  const frame = validateFrame(fields.frame, 'frame')
+  const numbering = fields.numbering
+  requireField(
+    isObject(numbering) && Number.isInteger(numbering.pinZeroIndex) && isDirection(numbering.direction) && (numbering.firstLabel === 0 || numbering.firstLabel === 1),
+    'numbering',
+  )
+  const threads = validateThreads(fields.threads, 'threads')
+  requireField(isErrorMetric(fields.metric), 'metric')
+  requireField(isFiniteNumber(fields.totalBudgetMeters) && fields.totalBudgetMeters >= 0, 'totalBudgetMeters')
+  const layerBudgetMeters = validateLayerBudgets(fields.layerBudgetMeters)
+  const progressBySequencesHash = validateProgress(fields.progressBySequencesHash)
+  const archivedResults = validateArchivedResults(fields.archivedResults)
+  const result = fields.result === undefined || fields.result === null ? undefined : validateResult(fields.result, frame.pinCount, 'result')
+  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, progressBySequencesHash, archivedResults }
+  if (result === undefined) delete project.result
+  else project.result = result
+  return project
 }
 
-export const withNewResult = (project: Project, result: SolveResult): Project => ({
-  ...project,
-  result: {
-    sequences: result.sequences,
-    linesPerLayer: result.linesPerLayer,
-    metersPerLayer: result.metersPerLayer,
-    meanCoverage: result.meanCoverage,
-    sequencesHash: hashSequences(result.sequences),
-    inputFingerprint: resultInputFingerprint(project),
-  },
-  progressBySequencesHash: { ...project.progressBySequencesHash },
-})
+const hasSpinProgress = (progress: SpinProgress | undefined): boolean =>
+  progress !== undefined && (progress.position > 0 || progress.bookmarks.length > 0)
+
+const archiveCurrentResult = (project: Project, nextHash: string): Record<string, ArchivedResult> => {
+  const previous = project.result
+  if (previous === undefined || previous.sequencesHash === nextHash) return project.archivedResults
+  if (!hasSpinProgress(project.progressBySequencesHash[previous.sequencesHash])) return project.archivedResults
+  const archived: ArchivedResult = {
+    result: previous,
+    threads: project.threads,
+    frame: project.frame,
+    archivedAt: new Date().toISOString(),
+  }
+  if (!isResultCurrent(project)) archived.threadsMayDiffer = true
+  return { ...project.archivedResults, [previous.sequencesHash]: archived }
+}
+
+export const withNewResult = (project: Project, result: SolveResult): Project => {
+  const sequencesHash = hashSequences(result.sequences)
+  return {
+    ...project,
+    result: {
+      sequences: result.sequences,
+      linesPerLayer: result.linesPerLayer,
+      metersPerLayer: result.metersPerLayer,
+      meanCoverage: result.meanCoverage,
+      sequencesHash,
+      inputFingerprint: resultInputFingerprint(project),
+    },
+    progressBySequencesHash: { ...project.progressBySequencesHash },
+    archivedResults: archiveCurrentResult(project, sequencesHash),
+  }
+}

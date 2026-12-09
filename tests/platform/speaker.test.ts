@@ -1,6 +1,6 @@
 import { runInNewContext } from 'node:vm'
 import { setFlagsFromString } from 'node:v8'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSpeaker } from '../../src/platform/speaker.ts'
 
 interface FakeUtterance {
@@ -135,5 +135,52 @@ describe('createSpeaker', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     collect()
     expect(reference?.deref()).toBeDefined()
+  })
+})
+
+describe('speech watchdog', () => {
+  afterEach(() => vi.useRealTimers())
+
+  const settled = async (pending: Promise<void>) => {
+    let isSettled = false
+    void pending.then(() => {
+      isSettled = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    return () => isSettled
+  }
+
+  it('resolves after 3000 ms for a short text when neither end nor error fires', async () => {
+    vi.useFakeTimers()
+    const speaker = buildSpeaker(createFakeSynth([]))
+    const isSettled = await settled(speaker.speak('Hallo'))
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(isSettled()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(isSettled()).toBe(true)
+  })
+
+  it('scales the limit with the word count', async () => {
+    vi.useFakeTimers()
+    const speaker = buildSpeaker(createFakeSynth([]))
+    const text = Array.from({ length: 10 }, () => 'wort').join(' ')
+    const isSettled = await settled(speaker.speak(text))
+    await vi.advanceTimersByTimeAsync(5499)
+    expect(isSettled()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(isSettled()).toBe(true)
+  })
+
+  it('clears the timer when speech ends or is cancelled', async () => {
+    vi.useFakeTimers()
+    const synth = createFakeSynth([])
+    const speaker = buildSpeaker(synth)
+    const ended = speaker.speak('Hallo')
+    synth.spoken[0].onend?.()
+    await ended
+    const cancelled = speaker.speak('Hallo')
+    speaker.cancel()
+    await cancelled
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
