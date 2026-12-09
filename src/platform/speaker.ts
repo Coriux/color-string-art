@@ -46,6 +46,7 @@ export const createSpeaker = (
     return { available: false, germanVoice: false, speak: () => Promise.resolve(), cancel: () => {} }
   }
   const pendingResolvers = new Set<() => void>()
+  const retainedUtterances = new Set<SpeechUtteranceLike>()
 
   return {
     available: true,
@@ -54,12 +55,14 @@ export const createSpeaker = (
     },
     speak: (text) =>
       new Promise<void>((resolve) => {
+        const utterance = new utteranceConstructor(text)
         const finish = () => {
           pendingResolvers.delete(finish)
+          retainedUtterances.delete(utterance)
           resolve()
         }
         pendingResolvers.add(finish)
-        const utterance = new utteranceConstructor(text)
+        retainedUtterances.add(utterance)
         utterance.lang = speechLanguage
         utterance.voice = pickGermanVoice(synth) ?? null
         utterance.onend = finish

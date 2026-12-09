@@ -161,4 +161,12 @@ describe('spinReducer', () => {
     expect(result.utterances).toEqual([announce(steps[2], 'long')])
     expect(result.state.awaitingColorConfirm).toBe(true)
   })
+
+  it('ignores NaN input for jumpTo, setBlockSize and setTempo', () => {
+    const steps = wrapSteps(4)
+    const state: SpinState = { ...initialSpinState, position: 2, blockSize: 3, tempoMs: 900 }
+    expect(spinReducer(state, { type: 'jumpTo', position: Number.NaN }, steps).state.position).toBe(2)
+    expect(spinReducer(state, { type: 'setBlockSize', size: Number.NaN }, steps).state.blockSize).toBe(3)
+    expect(spinReducer(state, { type: 'setTempo', ms: Number.NaN }, steps).state.tempoMs).toBe(900)
+  })
 })

@@ -35,6 +35,8 @@ export const initialSpinState: SpinState = {
   tempoMs: 1200,
 }
 
+const finiteOr = (value: number, fallback: number): number => (Number.isFinite(value) ? value : fallback)
+
 const unchanged = (state: SpinState): SpinResult => ({ state, utterances: [] })
 
 const repeatLastSpoken = (state: SpinState, steps: SpinStep[]): SpinResult => ({
@@ -77,13 +79,13 @@ export const spinReducer = (state: SpinState, action: SpinAction, steps: SpinSte
     case 'toggleBookmark':
       return unchanged({ ...state, bookmarks: toggleBookmark(state.bookmarks, state.position) })
     case 'jumpTo': {
-      const position = Math.min(Math.max(0, Math.trunc(action.position)), steps.length)
+      const position = Math.min(Math.max(0, Math.trunc(finiteOr(action.position, state.position))), steps.length)
       return repeatLastSpoken({ ...state, queue: [], awaitingColorConfirm: false, position }, steps)
     }
     case 'setBlockSize':
-      return unchanged({ ...state, blockSize: Math.max(1, Math.trunc(action.size)) })
+      return unchanged({ ...state, blockSize: Math.max(1, Math.trunc(finiteOr(action.size, state.blockSize))) })
     case 'setTempo':
-      return unchanged({ ...state, tempoMs: Math.max(0, action.ms) })
+      return unchanged({ ...state, tempoMs: Math.max(0, finiteOr(action.ms, state.tempoMs)) })
   }
 }
 

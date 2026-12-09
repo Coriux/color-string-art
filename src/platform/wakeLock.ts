@@ -5,11 +5,21 @@ export const keepScreenAwake = async (): Promise<() => void> => {
   let held = true
   let sentinel: WakeLockSentinel | undefined
 
+  const releaseSentinel = (target: WakeLockSentinel | undefined) => {
+    void target?.release().catch(() => {})
+  }
+
   const acquire = async () => {
     try {
-      sentinel = await wakeLock.request('screen')
+      const acquired = await wakeLock.request('screen')
+      if (!held) {
+        releaseSentinel(acquired)
+        return
+      }
+      releaseSentinel(sentinel)
+      sentinel = acquired
     } catch {
-      sentinel = undefined
+      return
     }
   }
 
@@ -23,6 +33,7 @@ export const keepScreenAwake = async (): Promise<() => void> => {
   return () => {
     held = false
     document.removeEventListener('visibilitychange', reacquireWhenVisible)
-    void sentinel?.release().catch(() => {})
+    releaseSentinel(sentinel)
+    sentinel = undefined
   }
 }

@@ -1,3 +1,5 @@
+import { runInNewContext } from 'node:vm'
+import { setFlagsFromString } from 'node:v8'
 import { describe, expect, it } from 'vitest'
 import { createSpeaker } from '../../src/platform/speaker.ts'
 
@@ -115,5 +117,23 @@ describe('createSpeaker', () => {
     speaker.cancel()
     await expect(pending).resolves.toBeUndefined()
     expect(synth.cancelled).toBe(1)
+  })
+
+  it('retains the utterance until it ends so it cannot be garbage collected mid speech', async () => {
+    setFlagsFromString('--expose-gc')
+    const collect = runInNewContext('gc') as () => void
+    let reference: WeakRef<FakeUtterance> | undefined
+    const forgetfulSynth = {
+      getVoices: () => [],
+      speak: (utterance: FakeUtterance) => {
+        reference = new WeakRef(utterance)
+      },
+      cancel: () => {},
+    }
+    const speaker = createSpeaker(forgetfulSynth, FakeUtteranceClass)
+    void speaker.speak('Hallo')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    collect()
+    expect(reference?.deref()).toBeDefined()
   })
 })
