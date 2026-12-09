@@ -1,7 +1,7 @@
 import { linearRgbToOklabInto } from './color.ts'
-import type { FrameConfig, Rgb } from './types.ts'
+import type { ErrorMetric, FrameConfig, Rgb } from './types.ts'
 
-export type ErrorMetric = 'linearRgb' | 'oklab'
+export type { ErrorMetric }
 
 const COVERAGE_TABLE_SIZE = 4096
 
