@@ -3,7 +3,7 @@ import type { WorkerRequest, WorkerResponse } from './solverWorker.ts'
 
 export class SolveCancelledError extends Error {
   constructor() {
-    super('Berechnung abgebrochen')
+    super('Computation cancelled')
     this.name = 'SolveCancelledError'
   }
 }

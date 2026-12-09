@@ -5,7 +5,7 @@ export type SpinStep =
   | { kind: 'colorStart'; layer: number; threadName: string; previousThreadName?: string; startPinLabel: number }
   | { kind: 'wrap'; layer: number; indexInLayer: number; totalInLayer: number; pinLabel: number; direction: WrapDirection }
 
-export const layerName = (threads: Thread[], layer: number): string => threads[layer]?.name ?? `Farbe ${layer + 1}`
+export const layerName = (threads: Thread[], layer: number): string => threads[layer]?.name ?? `Color ${layer + 1}`
 
 export const buildSpinSteps = (
   sequences: LayerSequence[],
@@ -45,11 +45,11 @@ export const buildSpinSteps = (
 export const announce = (step: SpinStep, style: 'long' | 'short'): string => {
   if (step.kind === 'colorStart') {
     return step.previousThreadName === undefined
-      ? `${step.threadName}. Start bei Pin ${step.startPinLabel}.`
-      : `${step.previousThreadName} fertig. Jetzt ${step.threadName}, Start bei Pin ${step.startPinLabel}.`
+      ? `${step.threadName}. Start at pin ${step.startPinLabel}.`
+      : `${step.previousThreadName} done. Now ${step.threadName}, start at pin ${step.startPinLabel}.`
   }
   if (style === 'long') {
-    return `${step.pinLabel}, ${step.direction === 'cw' ? 'im Uhrzeigersinn' : 'gegen den Uhrzeigersinn'}`
+    return `${step.pinLabel}, ${step.direction === 'cw' ? 'clockwise' : 'counterclockwise'}`
   }
-  return `${step.pinLabel} ${step.direction === 'cw' ? 'mit' : 'gegen'}`
+  return `${step.pinLabel} ${step.direction === 'cw' ? 'with' : 'against'}`
 }

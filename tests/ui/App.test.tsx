@@ -69,7 +69,7 @@ describe('App import', () => {
     storageMock.loadProject.mockResolvedValueOnce({ ...buildProject(), name: 'Alt' })
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await importFile(buildProject())
-    expect(confirm).toHaveBeenCalledWith('Ein Projekt mit dieser ID existiert bereits (Alt). OK = überschreiben, Abbrechen = als Kopie importieren.')
+    expect(confirm).toHaveBeenCalledWith('A project with this ID already exists (Alt). OK = overwrite, Cancel = import as copy.')
     expect(storageMock.saveProject.mock.calls[0][0]).toMatchObject({ id: 'existing-id', name: 'Fisch' })
   })
 
@@ -79,7 +79,7 @@ describe('App import', () => {
     await importFile(buildProject())
     const saved = storageMock.saveProject.mock.calls[0][0]
     expect(saved.id).not.toBe('existing-id')
-    expect(saved.name).toBe('Fisch (Kopie)')
+    expect(saved.name).toBe('Fisch (copy)')
   })
 })
 
@@ -87,11 +87,11 @@ describe('App save errors', () => {
   it('shows a persistent banner when saving fails and clears it after a successful save', async () => {
     storageMock.loadProject.mockResolvedValueOnce(undefined).mockResolvedValue(buildProject())
     await importFile(buildProject())
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Felge' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rim' })).toBeTruthy())
     storageMock.saveProject.mockRejectedValueOnce(new Error('voll'))
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Felge' })))
-    await waitFor(() => expect(screen.getByText('Speichern fehlgeschlagen – bitte Sicherung exportieren.')).toBeTruthy())
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Farben' })))
-    await waitFor(() => expect(screen.queryByText('Speichern fehlgeschlagen – bitte Sicherung exportieren.')).toBeNull())
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Rim' })))
+    await waitFor(() => expect(screen.getByText('Saving failed – please export a backup.')).toBeTruthy())
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Colors' })))
+    await waitFor(() => expect(screen.queryByText('Saving failed – please export a backup.')).toBeNull())
   })
 })

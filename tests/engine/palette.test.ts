@@ -26,7 +26,7 @@ const white: Rgb = [1, 1, 1]
 const orange = hexToLinearRgb('#F07800')
 
 describe('suggestPalette', () => {
-  it('orange-and-white target suggests Orange first and never Weiß on white background', () => {
+  it('orange-and-white target suggests Orange first and never White on white background', () => {
     const { target, weights } = buildTarget((x) => (x < resolution / 2 ? orange : white))
     const palette = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 3)
     expect(palette.map((thread) => thread.id)).toContain('orange')

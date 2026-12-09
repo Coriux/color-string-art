@@ -23,11 +23,11 @@ interface FieldSpec {
 }
 
 const fieldSpecs: FieldSpec[] = [
-  { field: 'hoopDiameterMm', label: 'Durchmesser (mm)', integer: false },
+  { field: 'hoopDiameterMm', label: 'Diameter (mm)', integer: false },
   { field: 'pinCount', label: 'Pins', integer: true },
-  { field: 'nailDiameterMm', label: 'Nagel-Ø (mm)', integer: false },
-  { field: 'threadDiameterMm', label: 'Faden-Ø (mm)', integer: false },
-  { field: 'minPinGap', label: 'Mindestabstand (Pins)', integer: true },
+  { field: 'nailDiameterMm', label: 'Nail Ø (mm)', integer: false },
+  { field: 'threadDiameterMm', label: 'Thread Ø (mm)', integer: false },
+  { field: 'minPinGap', label: 'Minimum gap (pins)', integer: true },
 ]
 
 const labelStep = 10
@@ -37,16 +37,16 @@ const labelRadius = 1.09
 export const validateFrame = (frame: FrameConfig): string | null => {
   const positives = [frame.hoopDiameterMm, frame.nailDiameterMm, frame.threadDiameterMm]
   if (positives.some((value) => !Number.isFinite(value) || value <= 0)) {
-    return 'Durchmesser müssen positive Zahlen sein.'
+    return 'Diameters must be positive numbers.'
   }
   if (!Number.isInteger(frame.pinCount) || frame.pinCount < 3) {
-    return 'Die Pinanzahl muss eine ganze Zahl ab 3 sein.'
+    return 'The pin count must be a whole number of at least 3.'
   }
   if (!Number.isInteger(frame.minPinGap) || frame.minPinGap < 1) {
-    return 'Der Mindestabstand muss eine ganze Zahl ab 1 sein.'
+    return 'The minimum gap must be a whole number of at least 1.'
   }
   if (frame.minPinGap >= frame.pinCount / 2) {
-    return 'Der Mindestabstand muss kleiner als die halbe Pinanzahl sein.'
+    return 'The minimum gap must be smaller than half the pin count.'
   }
   return null
 }
@@ -61,7 +61,7 @@ export function RimSetup({ frame, numbering, onChange }: RimSetupProps) {
     setDrafts((current) => ({ ...current, [spec.field]: text }))
     const value = Number(text)
     if (text.trim() === '' || !Number.isFinite(value)) {
-      setErrorMessage('Bitte eine Zahl eingeben.')
+      setErrorMessage('Please enter a number.')
       return
     }
     const candidate = { ...frame, [spec.field]: value }
@@ -108,17 +108,17 @@ export function RimSetup({ frame, numbering, onChange }: RimSetupProps) {
             onChange({ frame, numbering: { ...numbering, direction: numbering.direction === 'cw' ? 'ccw' : 'cw' } })
           }
         >
-          Richtung: {numbering.direction === 'cw' ? 'Uhrzeigersinn' : 'gegen den Uhrzeigersinn'}
+          Direction: {numbering.direction === 'cw' ? 'clockwise' : 'counterclockwise'}
         </button>
         <button
           type="button"
           onClick={() => onChange({ frame, numbering: { ...numbering, firstLabel: numbering.firstLabel === 0 ? 1 : 0 } })}
         >
-          Start bei {numbering.firstLabel}
+          Start at {numbering.firstLabel}
         </button>
       </div>
-      <p>Klicke auf den Pin, der bei der Nummer {numbering.firstLabel} beginnen soll.</p>
-      <svg viewBox="-1.25 -1.25 2.5 2.5" className="rim-graphic" role="img" aria-label="Felge mit Pins">
+      <p>Click the pin that should start at number {numbering.firstLabel}.</p>
+      <svg viewBox="-1.25 -1.25 2.5 2.5" className="rim-graphic" role="img" aria-label="Rim with pins">
         <circle cx={0} cy={0} r={hoopRadius} fill="none" stroke="#999" strokeWidth={0.004} />
         {pins.map((index) => {
           const angle = pinAngle(index, frame.pinCount)

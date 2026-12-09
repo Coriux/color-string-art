@@ -24,7 +24,7 @@ const persistingActions: SpinAction['type'][] = [
   'setBlockSize',
 ]
 
-const finishText = (threadName: string): string => `${threadName} fertig. Alle Farben gespannt.`
+const finishText = (threadName: string): string => `${threadName} done. All colors strung.`
 
 export function useSpinController(
   source: SpinSource,

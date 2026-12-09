@@ -21,18 +21,18 @@ const livePreviewResolution = 600
 const resultPreviewResolution = 1000
 
 const stopReasonTexts: Record<SolveResult['stoppedBecause'], string> = {
-  noGain: 'Keine Verbesserung mehr',
-  budget: 'Budget erreicht',
-  cancelled: 'Abgebrochen',
+  noGain: 'No further improvement',
+  budget: 'Budget reached',
+  cancelled: 'Cancelled',
 }
 
 const recomputeConfirmText =
-  'Für die bisherige Folge gibt es Spann-Fortschritt. Neu berechnen legt eine neue Folge an; die bisherige Folge wird mit ihrem Fortschritt archiviert und bleibt im Spann-Modus wählbar. Fortfahren?'
+  'This sequence already has stringing progress. Recomputing creates a new sequence; the current one is archived with its progress and stays selectable in String mode. Continue?'
 
-const percent = (share: number) => `${(share * 100).toFixed(1)} %`
+const percent = (share: number) => `${(share * 100).toFixed(1)}%`
 
 const parseOptionalBudget = (text: string): number | undefined => {
-  const value = Number(text.replace(',', '.'))
+  const value = Number(text)
   return text.trim() === '' || !Number.isFinite(value) || value <= 0 ? undefined : value
 }
 
@@ -102,7 +102,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
   }
 
   const handleTotalBudgetChange = (text: string) => {
-    const value = Number(text.replace(',', '.'))
+    const value = Number(text)
     if (Number.isFinite(value) && value > 0) onProjectChange({ ...project, totalBudgetMeters: value })
   }
 
@@ -144,7 +144,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
       onProjectChange(withNewResult(projectRef.current, solved))
     } catch (error) {
       if (error instanceof SolveCancelledError) setStopReason('cancelled')
-      else setErrorMessage(error instanceof Error ? error.message : 'Die Berechnung ist fehlgeschlagen.')
+      else setErrorMessage(error instanceof Error ? error.message : 'The computation failed.')
     } finally {
       cancelRef.current = null
       setIsRunning(false)
@@ -158,7 +158,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
     <section className="step-panel">
       <div className="field-grid">
         <label>
-          <span>Gesamtbudget (m)</span>
+          <span>Total budget (m)</span>
           <input
             type="number"
             min={1}
@@ -182,7 +182,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
           </label>
         ))}
         <label>
-          <span>Fehlermetrik</span>
+          <span>Error metric</span>
           <select
             value={project.metric}
             disabled={isRunning}
@@ -195,22 +195,22 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
       </div>
       <div className="button-row">
         <button type="button" onClick={handleStart} disabled={isRunning || project.threads.length === 0}>
-          {result ? 'Neu berechnen' : 'Berechnung starten'}
+          {result ? 'Recompute' : 'Start computation'}
         </button>
         <button type="button" onClick={() => cancelRef.current?.()} disabled={!isRunning}>
-          Abbrechen
+          Cancel
         </button>
       </div>
       {errorMessage && <p role="alert">{errorMessage}</p>}
       {stopReason && <p role="status">{stopReasonTexts[stopReason]}</p>}
       {(isRunning || (stopReason === 'cancelled' && progress)) && (
         <div>
-          <p>{progress ? `${progress.lines} Linien berechnet` : 'Berechnung läuft ...'}</p>
+          <p>{progress ? `${progress.lines} lines computed` : 'Computing ...'}</p>
           <canvas ref={liveCanvasRef} className="preview-canvas" />
         </div>
       )}
       {result && !isRunning && !resultIsCurrent && (
-        <p role="alert">Farben, Hintergrund oder Felge geändert – bitte neu berechnen.</p>
+        <p role="alert">Colors, background or rim changed – please recompute.</p>
       )}
       {result && !isRunning && resultIsCurrent && (
         <div>
@@ -218,10 +218,10 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
           <table className="result-table">
             <thead>
               <tr>
-                <th>Farbe</th>
-                <th>Linien</th>
-                <th>Meter</th>
-                <th>Konen-Anteil</th>
+                <th>Color</th>
+                <th>Lines</th>
+                <th>Meters</th>
+                <th>Cone share</th>
               </tr>
             </thead>
             <tbody>
@@ -234,15 +234,15 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
                 </tr>
               ))}
               <tr>
-                <th>Gesamt</th>
+                <th>Total</th>
                 <th>{totalLines}</th>
                 <th>{totalMeters.toFixed(1)}</th>
                 <th>{percent(totalMeters / metersPerCone)}</th>
               </tr>
             </tbody>
           </table>
-          <p>Mittlere Deckung: {(result.meanCoverage * 100).toFixed(1)} %</p>
-          {result.meanCoverage > denseCoverageLimit && <p role="alert">sehr dicht – Farben vermischen sich</p>}
+          <p>Mean coverage: {(result.meanCoverage * 100).toFixed(1)}%</p>
+          {result.meanCoverage > denseCoverageLimit && <p role="alert">very dense – colors will blend</p>}
         </div>
       )}
     </section>

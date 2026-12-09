@@ -21,19 +21,19 @@ import './App.css'
 
 type StepId = 'image' | 'brush' | 'palette' | 'rim' | 'compute' | 'spin'
 
-const saveErrorText = 'Speichern fehlgeschlagen – bitte Sicherung exportieren.'
-const copySuffix = ' (Kopie)'
+const saveErrorText = 'Saving failed – please export a backup.'
+const copySuffix = ' (copy)'
 const existingProjectText = (name: string): string =>
-  `Ein Projekt mit dieser ID existiert bereits (${name}). OK = überschreiben, Abbrechen = als Kopie importieren.`
-const solvingHint = 'Berechnung läuft – erst abbrechen'
+  `A project with this ID already exists (${name}). OK = overwrite, Cancel = import as copy.`
+const solvingHint = 'Computation running – cancel it first'
 
 const steps: { id: StepId; label: string }[] = [
-  { id: 'image', label: 'Bild' },
-  { id: 'brush', label: 'Pinsel' },
-  { id: 'palette', label: 'Farben' },
-  { id: 'rim', label: 'Felge' },
-  { id: 'compute', label: 'Berechnen' },
-  { id: 'spin', label: 'Spannen' },
+  { id: 'image', label: 'Image' },
+  { id: 'brush', label: 'Brush' },
+  { id: 'palette', label: 'Colors' },
+  { id: 'rim', label: 'Rim' },
+  { id: 'compute', label: 'Compute' },
+  { id: 'spin', label: 'String' },
 ]
 
 interface OpenProject {
@@ -146,13 +146,13 @@ export default function App() {
     setMessage(null)
     try {
       const project = await storage.loadProject(id)
-      if (!project) throw new Error('Das Projekt wurde nicht gefunden.')
+      if (!project) throw new Error('The project was not found.')
       const data = await loadProjectData(project)
       cropRef.current = project.crop
       setOpen({ project, data })
       setStep('brush')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Das Projekt konnte nicht geöffnet werden.')
+      setMessage(error instanceof Error ? error.message : 'The project could not be opened.')
     }
   }
 
@@ -167,7 +167,7 @@ export default function App() {
       await refreshProjects()
       await handleOpenProject(project.id)
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Der Import ist fehlgeschlagen.')
+      setMessage(error instanceof Error ? error.message : 'The import failed.')
     }
   }
 
@@ -181,7 +181,7 @@ export default function App() {
   if (!open && !isCreating) {
     return (
       <main className="app">
-        <h1>Farbige String Art</h1>
+        <h1>Colored String Art</h1>
         <StartScreen
           projects={projects}
           errorMessage={message}
@@ -210,17 +210,17 @@ export default function App() {
   return (
     <main className="app">
       <header className="app-header">
-        <h1>Farbige String Art</h1>
+        <h1>Colored String Art</h1>
         {project && (
           <input
             type="text"
-            aria-label="Projektname"
+            aria-label="Project name"
             value={project.name}
             onChange={(event) => commitProject({ name: event.target.value }, false)}
           />
         )}
         <button type="button" disabled={isSolving} title={isSolving ? solvingHint : undefined} onClick={handleBackToList}>
-          Projektliste
+          Project list
         </button>
         {project && (
           <button type="button" onClick={() => downloadProject(project)}>
@@ -249,7 +249,7 @@ export default function App() {
       )}
       <div hidden={step !== 'image'}>
         <ImageStep onImageReady={handleImageReady} onCropChange={handleCropChange} />
-        {hasImage && <p>Ein neues Foto erzeugt ein neues Projekt.</p>}
+        {hasImage && <p>A new photo creates a new project.</p>}
       </div>
       {hasImage && step === 'brush' && (
         <MaskBrush

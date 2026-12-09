@@ -30,7 +30,7 @@ describe('spinReducer', () => {
   })
 
   it('next with blockSize 10 queues up to 10 but never crosses a colorStart', () => {
-    const steps = [...wrapSteps(4), colorStart(1, 'Rot'), ...wrapSteps(4)]
+    const steps = [...wrapSteps(4), colorStart(1, 'Red'), ...wrapSteps(4)]
     const state = { ...initialSpinState, blockSize: 10 }
     const result = spinReducer(state, { type: 'next' }, steps)
     expect(result.state.queue).toEqual([0, 1, 2, 3])
@@ -53,7 +53,7 @@ describe('spinReducer', () => {
   })
 
   it('next on colorStart announces it and waits; confirmColor advances past it; next while waiting repeats the announcement', () => {
-    const steps = [colorStart(0, 'Rot'), ...wrapSteps(2)]
+    const steps = [colorStart(0, 'Red'), ...wrapSteps(2)]
     const waiting = spinReducer(initialSpinState, { type: 'next' }, steps)
     expect(waiting.state.awaitingColorConfirm).toBe(true)
     expect(waiting.state.position).toBe(0)
@@ -153,7 +153,7 @@ describe('spinReducer', () => {
   })
 
   it('restoring before an unconfirmed colorStart announces it again', () => {
-    const steps = [...wrapSteps(2), colorStart(1, 'Blau'), ...wrapSteps(2)]
+    const steps = [...wrapSteps(2), colorStart(1, 'Blue'), ...wrapSteps(2)]
     const waiting = run({ ...initialSpinState, position: 2 }, steps, { type: 'next' })
     expect(waiting.awaitingColorConfirm).toBe(true)
     const restored = fromProgress(toProgress(waiting))

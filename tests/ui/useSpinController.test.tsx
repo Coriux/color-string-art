@@ -11,7 +11,7 @@ const sequencesHash = 'hash-1'
 
 const buildProject = (): Project => ({
   ...createProject('Test', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
-  threads: [{ id: 'a', name: 'Rot', hex: '#ff0000' }],
+  threads: [{ id: 'a', name: 'Red', hex: '#ff0000' }],
   result: {
     sequences: [
       {
@@ -44,7 +44,7 @@ const buildControllableSpeaker = () => {
   const pending: PendingSpeech[] = []
   const speaker: Speaker = {
     available: true,
-    germanVoice: true,
+    matchingVoice: true,
     speak: (text) => new Promise<void>((resolve) => pending.push({ text, resolve })),
     cancel: vi.fn(),
   }
@@ -113,7 +113,7 @@ describe('useSpinController', () => {
   })
 
   it('steps through a block at tempo speed when speech is unavailable', async () => {
-    const speaker: Speaker = { available: false, germanVoice: false, speak: () => Promise.resolve(), cancel: () => {} }
+    const speaker: Speaker = { available: false, matchingVoice: false, speak: () => Promise.resolve(), cancel: () => {} }
     const { hook } = await setUpBlock(5, speaker)
     await act(async () => vi.advanceTimersByTimeAsync(150))
     expect(hook.result.current.state.position).toBe(3)
@@ -174,7 +174,7 @@ describe('useSpinController', () => {
     const wrapSpeech = pending.find((entry) => entry.text.startsWith('30'))!
     await act(async () => wrapSpeech.resolve())
     expect(hook.result.current.state.position).toBe(2)
-    expect(pending.filter((entry) => entry.text === 'Rot fertig. Alle Farben gespannt.')).toHaveLength(1)
+    expect(pending.filter((entry) => entry.text === 'Red done. All colors strung.')).toHaveLength(1)
   })
 
   it('does not announce the end when reopened at the end', async () => {

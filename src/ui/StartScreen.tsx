@@ -18,26 +18,26 @@ export function StartScreen({ projects, errorMessage, onOpen, onImport, onCreate
 
   return (
     <section className="step-panel">
-      <h2>Projekte</h2>
+      <h2>Projects</h2>
       <div className="button-row">
         <button type="button" onClick={onCreate}>
-          Neues Projekt
+          New project
         </button>
         <label>
-          <span>Projekt importieren (JSON)</span>
+          <span>Import project (JSON)</span>
           <input type="file" accept="application/json,.json" onChange={handleImport} />
         </label>
       </div>
       {errorMessage && <p role="alert">{errorMessage}</p>}
-      {projects.length === 0 && <p>Noch keine gespeicherten Projekte.</p>}
+      {projects.length === 0 && <p>No saved projects yet.</p>}
       <ul className="project-list">
         {projects.map((project) => (
           <li key={project.id}>
             <span>
-              {project.name} ({new Date(project.createdAt).toLocaleDateString('de-DE')})
+              {project.name} ({new Date(project.createdAt).toLocaleDateString('en-GB')})
             </span>
             <button type="button" onClick={() => onOpen(project.id)}>
-              Öffnen
+              Open
             </button>
           </li>
         ))}

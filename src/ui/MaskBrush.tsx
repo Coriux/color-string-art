@@ -16,9 +16,9 @@ interface BrushTool {
 }
 
 const tools: BrushTool[] = [
-  { label: 'Wichtig', value: 4 },
-  { label: 'Unwichtig', value: 0.25 },
-  { label: 'Radierer', value: 1 },
+  { label: 'Important', value: 4 },
+  { label: 'Unimportant', value: 0.25 },
+  { label: 'Eraser', value: 1 },
 ]
 
 function toSrgbByte(linear: number): number {
@@ -164,11 +164,11 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
           </button>
         ))}
         <button type="button" onClick={handleReset}>
-          Alles zurücksetzen
+          Reset all
         </button>
       </div>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span>Pinselgröße</span>
+        <span>Brush size</span>
         <input
           type="range"
           min={1}
@@ -190,7 +190,7 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
         style={{ width: '100%', maxWidth: 640, aspectRatio: '1 / 1', touchAction: 'none', cursor: 'crosshair', alignSelf: 'center' }}
       />
       <p style={{ margin: 0, fontSize: 14 }}>
-        Grün: wichtig (4x). Rot: unwichtig (0,25x). Radierer setzt auf normal zurück.
+        Green: important (4x). Red: unimportant (0.25x). Eraser resets to normal.
       </p>
     </section>
   )

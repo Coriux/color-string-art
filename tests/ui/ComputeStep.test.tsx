@@ -19,7 +19,7 @@ const sequences = [{ start: { pin: 0, direction: 'cw' as const }, steps: [{ pin:
 const buildProject = (withProgress: boolean): Project => {
   const base: Project = {
     ...createProject('Test', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
-    threads: [{ id: 'a', name: 'Rot', hex: '#ff0000' }],
+    threads: [{ id: 'a', name: 'Red', hex: '#ff0000' }],
   }
   const solved = withNewResult(base, { sequences, linesPerLayer: [1], metersPerLayer: [1], meanCoverage: 0.5, stoppedBecause: 'noGain' })
   return withProgress
@@ -59,9 +59,9 @@ describe('ComputeStep', () => {
   it('asks with the archive wording before recomputing a partly strung sequence and stops on cancel', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     renderStep(buildProject(true))
-    fireEvent.click(screen.getByRole('button', { name: 'Neu berechnen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Recompute' }))
     expect(confirm).toHaveBeenCalledWith(
-      'Für die bisherige Folge gibt es Spann-Fortschritt. Neu berechnen legt eine neue Folge an; die bisherige Folge wird mit ihrem Fortschritt archiviert und bleibt im Spann-Modus wählbar. Fortfahren?',
+      'This sequence already has stringing progress. Recomputing creates a new sequence; the current one is archived with its progress and stays selectable in String mode. Continue?',
     )
     expect(startSolve).not.toHaveBeenCalled()
   })
@@ -69,7 +69,7 @@ describe('ComputeStep', () => {
   it('recomputes without asking when there is no spin progress', () => {
     const confirm = vi.spyOn(window, 'confirm')
     renderStep(buildProject(false))
-    fireEvent.click(screen.getByRole('button', { name: 'Neu berechnen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Recompute' }))
     expect(confirm).not.toHaveBeenCalled()
     expect(startSolve).toHaveBeenCalledTimes(1)
   })
@@ -77,7 +77,7 @@ describe('ComputeStep', () => {
   it('reports running state while a solve runs', async () => {
     const onRunningChange = vi.fn()
     renderStep(buildProject(false), onRunningChange)
-    fireEvent.click(screen.getByRole('button', { name: 'Neu berechnen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Recompute' }))
     expect(onRunningChange).toHaveBeenLastCalledWith(true)
     await act(async () => finishSolve({ sequences, linesPerLayer: [1], metersPerLayer: [1], meanCoverage: 0.5, stoppedBecause: 'noGain' }))
     expect(onRunningChange).toHaveBeenLastCalledWith(false)

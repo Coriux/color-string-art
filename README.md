@@ -1,26 +1,26 @@
-# Farbige String Art
+# Colored String Art
 
-Lokale Web-App (Vite, React, TypeScript), die aus einem Foto eine farbige String-Art-Anleitung berechnet: ein durchgehender Faden pro Farbe, gespannt um Nägel auf einer Felge. Kein Server, keine Accounts.
+Local web app (Vite, React, TypeScript) that computes colored string art instructions from a photo: one continuous thread per color, strung around nails on a rim. No server, no accounts.
 
-## Entwicklung
+## Development
 
 ```
 npm install
 npm run dev
 ```
 
-- `npm test` führt die Tests aus (Vitest)
-- `npm run build` erzeugt den Produktions-Build
-- `npm run render-fixture` rendert die Test-Fixture nach `fixture-out/`
+- `npm test` runs the tests (Vitest)
+- `npm run build` creates the production build
+- `npm run render-fixture` renders the test fixture to `fixture-out/`
 
-## Spezifikation
+## Specification
 
 [docs/superpowers/specs/2026-12-09-color-string-art-design.md](docs/superpowers/specs/2026-12-09-color-string-art-design.md)
 
-## Bildnachweis
+## Image credit
 
-`tests/fixtures/clownfish.jpg`: „Common clownfish.jpg“ von Wikimedia Commons, gemeinfrei (Public Domain). Quelle: https://commons.wikimedia.org/wiki/File:Common_clownfish.jpg
+`tests/fixtures/clownfish.jpg`: "Common clownfish.jpg" from Wikimedia Commons, public domain. Source: https://commons.wikimedia.org/wiki/File:Common_clownfish.jpg
 
-## Lizenz
+## License
 
-MIT, siehe [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).

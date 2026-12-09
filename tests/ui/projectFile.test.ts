@@ -9,9 +9,9 @@ describe('sanitizeFileName', () => {
     expect(sanitizeFileName('  a/b\\c:d*e?f"g<h>i|j  ')).toBe('abcdefghij')
   })
 
-  it('falls back to Projekt when nothing is left', () => {
-    expect(sanitizeFileName(' /:* ')).toBe('Projekt')
-    expect(sanitizeFileName('')).toBe('Projekt')
+  it('falls back to Project when nothing is left', () => {
+    expect(sanitizeFileName(' /:* ')).toBe('Project')
+    expect(sanitizeFileName('')).toBe('Project')
   })
 
   it('keeps ordinary names', () => {

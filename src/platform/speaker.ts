@@ -1,6 +1,6 @@
 export interface Speaker {
   available: boolean
-  germanVoice: boolean
+  matchingVoice: boolean
   speak(text: string): Promise<void>
   cancel(): void
 }
@@ -31,7 +31,7 @@ interface SpeechGlobals {
 
 const speechGlobals = globalThis as SpeechGlobals
 
-const speechLanguage = 'de-DE'
+const speechLanguage = 'en-US'
 
 const minimumWatchdogMs = 3000
 const watchdogMsPerWord = 400
@@ -42,9 +42,9 @@ const watchdogDelayMs = (text: string): number => {
   return Math.max(minimumWatchdogMs, wordCount * watchdogMsPerWord + watchdogExtraMs)
 }
 
-const pickGermanVoice = (synth: SpeechSynthesisLike): SpeechVoiceLike | undefined => {
+const pickMatchingVoice = (synth: SpeechSynthesisLike): SpeechVoiceLike | undefined => {
   const voices = synth.getVoices()
-  return voices.find((voice) => voice.lang === speechLanguage) ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('de'))
+  return voices.find((voice) => voice.lang === speechLanguage) ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('en'))
 }
 
 export const createSpeaker = (
@@ -52,15 +52,15 @@ export const createSpeaker = (
   utteranceConstructor: SpeechUtteranceConstructor | undefined = speechGlobals.SpeechSynthesisUtterance,
 ): Speaker => {
   if (synth === undefined || utteranceConstructor === undefined) {
-    return { available: false, germanVoice: false, speak: () => Promise.resolve(), cancel: () => {} }
+    return { available: false, matchingVoice: false, speak: () => Promise.resolve(), cancel: () => {} }
   }
   const pendingResolvers = new Set<() => void>()
   const retainedUtterances = new Set<SpeechUtteranceLike>()
 
   return {
     available: true,
-    get germanVoice() {
-      return pickGermanVoice(synth) !== undefined
+    get matchingVoice() {
+      return pickMatchingVoice(synth) !== undefined
     },
     speak: (text) =>
       new Promise<void>((resolve) => {
@@ -75,7 +75,7 @@ export const createSpeaker = (
         pendingResolvers.add(finish)
         retainedUtterances.add(utterance)
         utterance.lang = speechLanguage
-        utterance.voice = pickGermanVoice(synth) ?? null
+        utterance.voice = pickMatchingVoice(synth) ?? null
         utterance.onend = finish
         utterance.onerror = finish
         synth.speak(utterance)

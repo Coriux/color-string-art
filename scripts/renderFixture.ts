@@ -40,14 +40,14 @@ async function main(): Promise<void> {
   const threads = sortLightToDark(
     paletteIds.map((id) => {
       const thread = defaultThreadLibrary.find((candidate) => candidate.id === id)
-      if (!thread) throw new Error(`Faden ${id} fehlt`)
+      if (!thread) throw new Error(`Thread ${id} is missing`)
       return thread
     }),
   )
   const layerColors = threads.map((thread) => hexToLinearRgb(thread.hex))
   const background = hexToLinearRgb('#FFFFFF')
   const { target, weights } = await loadTarget(frame.simResolution)
-  console.log(`Palette (hell nach dunkel): ${threads.map((thread) => thread.name).join(', ')}`)
+  console.log(`Palette (light to dark): ${threads.map((thread) => thread.name).join(', ')}`)
 
   for (const metric of metrics) {
     const startedAt = performance.now()
@@ -67,15 +67,15 @@ async function main(): Promise<void> {
     })
       .png()
       .toFile(`fixture-out/${metric}.png`)
-    console.log(`\nMetrik ${metric}`)
+    console.log(`\nMetric ${metric}`)
     threads.forEach((thread, layer) => {
       console.log(
-        `  ${thread.name}: ${result.linesPerLayer[layer]} Linien, ${result.metersPerLayer[layer].toFixed(1)} m`,
+        `  ${thread.name}: ${result.linesPerLayer[layer]} lines, ${result.metersPerLayer[layer].toFixed(1)} m`,
       )
     })
-    console.log(`  Mittlere Deckung: ${(result.meanCoverage * 100).toFixed(1)} %`)
-    console.log(`  Abbruch: ${result.stoppedBecause}`)
-    console.log(`  Laufzeit: ${seconds.toFixed(1)} s`)
+    console.log(`  Mean coverage: ${(result.meanCoverage * 100).toFixed(1)}%`)
+    console.log(`  Stopped because: ${result.stoppedBecause}`)
+    console.log(`  Runtime: ${seconds.toFixed(1)} s`)
   }
 }
 

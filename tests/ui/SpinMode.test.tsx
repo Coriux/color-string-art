@@ -10,7 +10,7 @@ const sequencesHash = 'hash-keys'
 
 const buildProject = (): Project => ({
   ...createProject('Test', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
-  threads: [{ id: 'a', name: 'Rot', hex: '#ff0000' }],
+  threads: [{ id: 'a', name: 'Red', hex: '#ff0000' }],
   result: {
     sequences: [
       {
@@ -40,13 +40,13 @@ const renderSpinMode = (project: Project, onProjectChange = vi.fn(), source: Spi
 afterEach(cleanup)
 
 describe('SpinMode keyboard handling', () => {
-  it('confirms the color on Enter with a focused Weiter button without a native click starting a block', async () => {
+  it('confirms the color on Enter with a focused Next button without a native click starting a block', async () => {
     const project = buildProject()
     const onProjectChange = vi.fn()
     renderSpinMode(project, onProjectChange)
-    const nextButton = screen.getByRole('button', { name: 'Weiter' })
+    const nextButton = screen.getByRole('button', { name: 'Next' })
     await act(async () => fireEvent.click(nextButton))
-    expect(screen.getByText('Enter = bestätigen')).toBeTruthy()
+    expect(screen.getByText('Enter = confirm')).toBeTruthy()
     nextButton.focus()
 
     const enterAllowedNativeClick = fireEvent.keyDown(nextButton, { key: 'Enter' })
@@ -56,17 +56,17 @@ describe('SpinMode keyboard handling', () => {
 
     const lastChange = onProjectChange.mock.calls.at(-1)![0]
     expect(lastChange.progressBySequencesHash[sequencesHash].position).toBe(1)
-    expect(screen.queryByText('Enter = bestätigen')).toBeNull()
+    expect(screen.queryByText('Enter = confirm')).toBeNull()
   })
 
   it('ignores repeated and modified key events', async () => {
     const project = buildProject()
     const onProjectChange = vi.fn()
     renderSpinMode(project, onProjectChange)
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Weiter' })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Next' })))
     fireEvent.keyDown(window, { key: 'Enter', repeat: true })
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
-    expect(screen.getByText('Enter = bestätigen')).toBeTruthy()
+    expect(screen.getByText('Enter = confirm')).toBeTruthy()
   })
 
   it('shows the last pin and the finish text at the end', () => {
@@ -76,7 +76,7 @@ describe('SpinMode keyboard handling', () => {
     }
     renderSpinMode(project)
     expect(screen.getByText('140')).toBeTruthy()
-    expect(screen.getByText('Fertig – alle Farben gespannt.')).toBeTruthy()
+    expect(screen.getByText('Done – all colors strung.')).toBeTruthy()
   })
 })
 
@@ -88,7 +88,7 @@ describe('SpinMode focus handling', () => {
     fireEvent.change(slider, { target: { value: '0.5' } })
     expect(document.activeElement).not.toBe(slider)
     await act(async () => fireEvent.keyDown(slider, { key: ' ' }))
-    expect(screen.getByText('Enter = bestätigen')).toBeTruthy()
+    expect(screen.getByText('Enter = confirm')).toBeTruthy()
   })
 
   it('does not treat a focused range or select as typing targets', async () => {
@@ -96,7 +96,7 @@ describe('SpinMode focus handling', () => {
     const slider = screen.getByRole('slider')
     slider.focus()
     await act(async () => fireEvent.keyDown(slider, { key: ' ' }))
-    expect(screen.getByText('Enter = bestätigen')).toBeTruthy()
+    expect(screen.getByText('Enter = confirm')).toBeTruthy()
   })
 
   it('blurs the block size select after a change', () => {
@@ -110,12 +110,12 @@ describe('SpinMode focus handling', () => {
   it('keeps swallowing keys in the free block size field and blurs it on Enter', async () => {
     renderSpinMode(buildProject())
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'free' } })
-    const field = screen.getByLabelText('Freie Blockgröße')
+    const field = screen.getByLabelText('Custom block size')
     field.focus()
     await act(async () => fireEvent.keyDown(field, { key: ' ' }))
-    expect(screen.queryByText('Enter = bestätigen')).toBeNull()
+    expect(screen.queryByText('Enter = confirm')).toBeNull()
     fireEvent.keyDown(field, { key: 'Enter' })
     expect(document.activeElement).not.toBe(field)
-    expect(screen.queryByText('Enter = bestätigen')).toBeNull()
+    expect(screen.queryByText('Enter = confirm')).toBeNull()
   })
 })

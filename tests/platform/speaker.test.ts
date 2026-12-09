@@ -51,61 +51,61 @@ const buildSpeaker = (synth: ReturnType<typeof createFakeSynth>) =>
   createSpeaker(synth, FakeUtteranceClass)
 
 describe('createSpeaker', () => {
-  it('prefers de-DE voice', async () => {
+  it('prefers en-US voice', async () => {
     const synth = createFakeSynth([
-      { lang: 'en-US', name: 'English' },
-      { lang: 'de-AT', name: 'Austrian' },
-      { lang: 'de-DE', name: 'Deutsch' },
+      { lang: 'de-DE', name: 'German' },
+      { lang: 'en-GB', name: 'British' },
+      { lang: 'en-US', name: 'American' },
     ])
     const speaker = buildSpeaker(synth)
-    const pending = speaker.speak('Hallo')
-    expect(synth.spoken[0].voice?.name).toBe('Deutsch')
-    expect(synth.spoken[0].lang).toBe('de-DE')
+    const pending = speaker.speak('Hello')
+    expect(synth.spoken[0].voice?.name).toBe('American')
+    expect(synth.spoken[0].lang).toBe('en-US')
     synth.spoken[0].onend?.()
     await pending
     expect(speaker.available).toBe(true)
-    expect(speaker.germanVoice).toBe(true)
+    expect(speaker.matchingVoice).toBe(true)
   })
 
-  it('falls back to any de voice', () => {
-    const synth = createFakeSynth([{ lang: 'de-CH', name: 'Schweiz' }])
+  it('falls back to any en voice', () => {
+    const synth = createFakeSynth([{ lang: 'en-GB', name: 'British' }])
     const speaker = buildSpeaker(synth)
-    void speaker.speak('Hallo')
-    expect(synth.spoken[0].voice?.name).toBe('Schweiz')
+    void speaker.speak('Hello')
+    expect(synth.spoken[0].voice?.name).toBe('British')
   })
 
-  it('no German voice → available true, germanVoice false', () => {
-    const synth = createFakeSynth([{ lang: 'en-US', name: 'English' }])
+  it('no English voice → available true, matchingVoice false', () => {
+    const synth = createFakeSynth([{ lang: 'de-DE', name: 'German' }])
     const speaker = buildSpeaker(synth)
     expect(speaker.available).toBe(true)
-    expect(speaker.germanVoice).toBe(false)
-    void speaker.speak('Hallo')
+    expect(speaker.matchingVoice).toBe(false)
+    void speaker.speak('Hello')
     expect(synth.spoken[0].voice).toBeNull()
-    expect(synth.spoken[0].lang).toBe('de-DE')
+    expect(synth.spoken[0].lang).toBe('en-US')
   })
 
   it('reflects voices that load late', () => {
     const synth = createFakeSynth([])
     const speaker = buildSpeaker(synth)
-    expect(speaker.germanVoice).toBe(false)
-    synth.voices = [{ lang: 'de-DE', name: 'Deutsch' }]
-    expect(speaker.germanVoice).toBe(true)
-    void speaker.speak('Hallo')
-    expect(synth.spoken[0].voice?.name).toBe('Deutsch')
+    expect(speaker.matchingVoice).toBe(false)
+    synth.voices = [{ lang: 'en-US', name: 'American' }]
+    expect(speaker.matchingVoice).toBe(true)
+    void speaker.speak('Hello')
+    expect(synth.spoken[0].voice?.name).toBe('American')
   })
 
   it('no speechSynthesis → available false, speak resolves immediately', async () => {
     const speaker = createSpeaker(undefined)
     expect(speaker.available).toBe(false)
-    expect(speaker.germanVoice).toBe(false)
-    await expect(speaker.speak('Hallo')).resolves.toBeUndefined()
+    expect(speaker.matchingVoice).toBe(false)
+    await expect(speaker.speak('Hello')).resolves.toBeUndefined()
     expect(() => speaker.cancel()).not.toThrow()
   })
 
   it('resolves on error and never rejects', async () => {
     const synth = createFakeSynth([])
     const speaker = buildSpeaker(synth)
-    const pending = speaker.speak('Hallo')
+    const pending = speaker.speak('Hello')
     synth.spoken[0].onerror?.()
     await expect(pending).resolves.toBeUndefined()
   })
@@ -113,7 +113,7 @@ describe('createSpeaker', () => {
   it('cancel cancels the synth and resolves pending speech', async () => {
     const synth = createFakeSynth([])
     const speaker = buildSpeaker(synth)
-    const pending = speaker.speak('Hallo')
+    const pending = speaker.speak('Hello')
     speaker.cancel()
     await expect(pending).resolves.toBeUndefined()
     expect(synth.cancelled).toBe(1)
@@ -131,7 +131,7 @@ describe('createSpeaker', () => {
       cancel: () => {},
     }
     const speaker = createSpeaker(forgetfulSynth, FakeUtteranceClass)
-    void speaker.speak('Hallo')
+    void speaker.speak('Hello')
     await new Promise((resolve) => setTimeout(resolve, 0))
     collect()
     expect(reference?.deref()).toBeDefined()
@@ -153,7 +153,7 @@ describe('speech watchdog', () => {
   it('resolves after 3000 ms for a short text when neither end nor error fires', async () => {
     vi.useFakeTimers()
     const speaker = buildSpeaker(createFakeSynth([]))
-    const isSettled = await settled(speaker.speak('Hallo'))
+    const isSettled = await settled(speaker.speak('Hello'))
     await vi.advanceTimersByTimeAsync(2999)
     expect(isSettled()).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
@@ -163,7 +163,7 @@ describe('speech watchdog', () => {
   it('scales the limit with the word count', async () => {
     vi.useFakeTimers()
     const speaker = buildSpeaker(createFakeSynth([]))
-    const text = Array.from({ length: 10 }, () => 'wort').join(' ')
+    const text = Array.from({ length: 10 }, () => 'word').join(' ')
     const isSettled = await settled(speaker.speak(text))
     await vi.advanceTimersByTimeAsync(5499)
     expect(isSettled()).toBe(false)
@@ -175,10 +175,10 @@ describe('speech watchdog', () => {
     vi.useFakeTimers()
     const synth = createFakeSynth([])
     const speaker = buildSpeaker(synth)
-    const ended = speaker.speak('Hallo')
+    const ended = speaker.speak('Hello')
     synth.spoken[0].onend?.()
     await ended
-    const cancelled = speaker.speak('Hallo')
+    const cancelled = speaker.speak('Hello')
     speaker.cancel()
     await cancelled
     expect(vi.getTimerCount()).toBe(0)

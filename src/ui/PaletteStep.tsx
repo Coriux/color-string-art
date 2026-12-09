@@ -83,7 +83,7 @@ export function PaletteStep({
     setLibrary((entries) => entries.map((entry) => (entry.id === id ? { ...entry, ...changes } : entry)))
 
   const handleAddLibraryEntry = () =>
-    setLibrary((entries) => [...entries, { id: crypto.randomUUID(), name: 'Neue Farbe', hex: '#808080' }])
+    setLibrary((entries) => [...entries, { id: crypto.randomUUID(), name: 'New color', hex: '#808080' }])
 
   const handleDeleteLibraryEntry = (id: string) => {
     setLibrary((entries) => entries.filter((entry) => entry.id !== id))
@@ -94,18 +94,18 @@ export function PaletteStep({
   const handleSaveLibrary = async () => {
     await storage.saveLibrary(library.map((thread) => ({ ...thread })))
     onThreadsChange(threads.map((thread) => library.find((entry) => entry.id === thread.id) ?? thread))
-    setStatusMessage('Bibliothek gespeichert.')
+    setStatusMessage('Library saved.')
   }
 
   return (
     <section className="step-panel">
-      <h2>Hintergrund</h2>
-      <ColorField label="Hintergrund" hex={background} onChange={onBackgroundChange} />
+      <h2>Background</h2>
+      <ColorField label="Background" hex={background} onChange={onBackgroundChange} />
 
-      <h2>Farbvorschlag</h2>
+      <h2>Color suggestion</h2>
       <div className="button-row">
         <label>
-          <span>Anzahl Farben</span>
+          <span>Number of colors</span>
           <select value={count} onChange={(event) => setCount(Number(event.target.value))}>
             {Array.from({ length: maximumCount - minimumCount + 1 }, (_, offset) => minimumCount + offset).map(
               (value) => (
@@ -117,12 +117,12 @@ export function PaletteStep({
           </select>
         </label>
         <button type="button" onClick={handleSuggest} disabled={library.length === 0}>
-          Vorschlagen
+          Suggest
         </button>
       </div>
 
-      <h2>Gewählte Farben (hell nach dunkel)</h2>
-      {threads.length === 0 && <p>Noch keine Farben gewählt.</p>}
+      <h2>Selected colors (light to dark)</h2>
+      {threads.length === 0 && <p>No colors selected yet.</p>}
       <ol className="thread-list">
         {threads.map((thread, index) => (
           <li key={thread.id}>
@@ -131,29 +131,29 @@ export function PaletteStep({
               {thread.name} {thread.vendorCode ? `(${thread.vendorCode})` : ''}
             </span>
             <button type="button" aria-pressed={lockedIds.includes(thread.id)} onClick={() => toggle(lockedIds, setLockedIds, thread.id)}>
-              Sperren
+              Lock
             </button>
             <button type="button" onClick={() => handleMove(index, -1)} disabled={index === 0}>
-              Hoch
+              Up
             </button>
             <button type="button" onClick={() => handleMove(index, 1)} disabled={index === threads.length - 1}>
-              Runter
+              Down
             </button>
             <button type="button" onClick={() => handleRemove(thread.id)}>
-              Entfernen
+              Remove
             </button>
           </li>
         ))}
       </ol>
 
-      <h2>Bibliothek</h2>
+      <h2>Library</h2>
       <table className="library-table">
         <thead>
           <tr>
             <th>Name</th>
-            <th>Farbe</th>
-            <th>Herstellernummer</th>
-            <th>Aktionen</th>
+            <th>Color</th>
+            <th>Vendor code</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -177,20 +177,20 @@ export function PaletteStep({
               <td>
                 <input
                   type="text"
-                  aria-label={`Herstellernummer ${thread.name}`}
+                  aria-label={`Vendor code ${thread.name}`}
                   value={thread.vendorCode ?? ''}
                   onChange={(event) => updateLibraryEntry(thread.id, { vendorCode: event.target.value || undefined })}
                 />
               </td>
               <td>
                 <button type="button" onClick={() => handleAdd(thread)} disabled={threads.some((entry) => entry.id === thread.id)}>
-                  Farbe hinzufügen
+                  Add color
                 </button>
                 <button type="button" aria-pressed={excludedIds.includes(thread.id)} onClick={() => toggle(excludedIds, setExcludedIds, thread.id)}>
-                  Ausschließen
+                  Exclude
                 </button>
                 <button type="button" onClick={() => handleDeleteLibraryEntry(thread.id)}>
-                  Löschen
+                  Delete
                 </button>
               </td>
             </tr>
@@ -199,10 +199,10 @@ export function PaletteStep({
       </table>
       <div className="button-row">
         <button type="button" onClick={handleAddLibraryEntry}>
-          Bibliothekseintrag anlegen
+          Add library entry
         </button>
         <button type="button" onClick={handleSaveLibrary}>
-          Bibliothek speichern
+          Save library
         </button>
       </div>
       {statusMessage && <p role="status">{statusMessage}</p>}

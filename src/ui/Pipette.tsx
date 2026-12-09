@@ -29,7 +29,7 @@ export function Pipette({ onPick }: PipetteProps) {
       bitmap.close()
       setHasImage(true)
     } catch {
-      setErrorMessage('Das Foto konnte nicht geladen werden.')
+      setErrorMessage('The photo could not be loaded.')
     }
   }
 
@@ -56,7 +56,7 @@ export function Pipette({ onPick }: PipetteProps) {
   return (
     <div className="pipette">
       <label>
-        <span>Pipette: Foto laden</span>
+        <span>Pipette: load photo</span>
         <input type="file" accept="image/*" onChange={handleFileChange} />
       </label>
       {errorMessage && <p role="alert">{errorMessage}</p>}
@@ -66,7 +66,7 @@ export function Pipette({ onPick }: PipetteProps) {
         onClick={handleClick}
         style={{ maxWidth: '100%', cursor: 'crosshair' }}
       />
-      {hasImage && <p>Klick übernimmt den Mittelwert von 5×5 Pixeln.</p>}
+      {hasImage && <p>Click picks the average of 5×5 pixels.</p>}
     </div>
   )
 }

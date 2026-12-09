@@ -22,14 +22,14 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('Alles gut')).toBeTruthy()
   })
 
-  it('shows the German fallback with a reload button when a child throws', () => {
+  it('shows the fallback with a reload button when a child throws', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(
       <ErrorBoundary>
         <Broken />
       </ErrorBoundary>,
     )
-    expect(screen.getByText('Es ist ein Fehler aufgetreten. Seite neu laden – dein Spann-Fortschritt ist gespeichert.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Neu laden' })).toBeTruthy()
+    expect(screen.getByText('Something went wrong. Reload the page – your stringing progress is saved.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
   })
 })

@@ -82,14 +82,14 @@ describe('project serialization', () => {
     expect(parseProject(serializeProject(project))).toEqual(project)
   })
 
-  it('parse rejects schemaVersion 2 with readable German error', () => {
+  it('parse rejects schemaVersion 2 with readable error', () => {
     const json = JSON.stringify({ ...buildProject(), schemaVersion: 2 })
-    expect(() => parseProject(json)).toThrow('Unbekannte Projektversion 2 – diese App kann nur Version 1 lesen.')
+    expect(() => parseProject(json)).toThrow('Unknown project version 2 – this app can only read version 1.')
   })
 
-  it('parse rejects non-JSON and missing schemaVersion with German errors', () => {
-    expect(() => parseProject('kein json')).toThrow(/Projektdatei/)
-    expect(() => parseProject('{"id":"x"}')).toThrow(/Projektversion/)
+  it('parse rejects non-JSON and missing schemaVersion with errors', () => {
+    expect(() => parseProject('not json')).toThrow(/project file/)
+    expect(() => parseProject('{"id":"x"}')).toThrow(/project version/)
   })
 })
 
@@ -104,14 +104,14 @@ describe('parseProject validation', () => {
     expect(parsed.archivedResults).toEqual({})
   })
 
-  it('names the invalid field in a German message', () => {
-    expect(() => parseWith({ name: 5 })).toThrow('Ungültige Projektdatei: name fehlt oder ist ungültig.')
-    expect(() => parseWith({ background: 'rot' })).toThrow('Ungültige Projektdatei: background fehlt oder ist ungültig.')
+  it('names the invalid field in a message', () => {
+    expect(() => parseWith({ name: 5 })).toThrow('Invalid project file: name is missing or invalid.')
+    expect(() => parseWith({ background: 'red' })).toThrow('Invalid project file: background is missing or invalid.')
     expect(() => parseWith({ crop: { left: 'a', top: 0, size: 1 } })).toThrow(/crop/)
     expect(() => parseWith({ frame: { ...buildProject().frame, pinCount: 2 } })).toThrow(/frame\.pinCount/)
     expect(() => parseWith({ frame: { ...buildProject().frame, hoopDiameterMm: 0 } })).toThrow(/frame\.hoopDiameterMm/)
     expect(() => parseWith({ numbering: { pinZeroIndex: 0, direction: 'up', firstLabel: 0 } })).toThrow(/numbering/)
-    expect(() => parseWith({ threads: [{ id: 'a', name: 'Rot', hex: 'red' }] })).toThrow(/threads/)
+    expect(() => parseWith({ threads: [{ id: 'a', name: 'Red', hex: 'red' }] })).toThrow(/threads/)
     expect(() => parseWith({ metric: 'lab' })).toThrow(/metric/)
     expect(() => parseWith({ totalBudgetMeters: -1 })).toThrow(/totalBudgetMeters/)
   })
@@ -120,7 +120,7 @@ describe('parseProject validation', () => {
     const project = buildProject()
     const badSequences = [{ start: { pin: 3, direction: 'cw' }, steps: [{ pin: -1, direction: 'cw' }] }]
     expect(() => parseWith({ result: { ...project.result, sequences: badSequences } })).toThrow(
-      'Ungültige Projektdatei: result.sequences fehlt oder ist ungültig.',
+      'Invalid project file: result.sequences is missing or invalid.',
     )
   })
 

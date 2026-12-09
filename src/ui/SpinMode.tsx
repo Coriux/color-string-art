@@ -25,7 +25,7 @@ const labelMarkerInterval = 20
 const presetBlockSizes = [1, 5, 10]
 const freeBlockSizeValue = 'free'
 
-const directionText = { cw: '↻ im Uhrzeigersinn', ccw: '↺ gegen den Uhrzeigersinn' }
+const directionText = { cw: '↻ clockwise', ccw: '↺ counterclockwise' }
 
 const textEntryInputTypes = ['text', 'number', 'search', 'email', 'url', 'tel', 'password']
 
@@ -142,7 +142,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
   const layerRank = shownStep ? nonEmptyLayers.findIndex(({ layer }) => layer === shownStep.layer) + 1 : 0
     const stepProgress =
     shownStep?.kind === 'wrap' ? `${shownStep.indexInLayer} / ${shownStep.totalInLayer}` : `0 / ${sequences[shownStep?.layer ?? 0]?.steps.length ?? 0}`
-  const showWarning = !speaker.available || !speaker.germanVoice
+  const showWarning = !speaker.available || !speaker.matchingVoice
 
   const changeBlockSizeSelection = (value: string) => {
     if (value === freeBlockSizeValue) {
@@ -159,21 +159,21 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
     <section className="spin-mode">
       {showWarning && (
         <p role="alert" className="spin-warning">
-          Keine deutsche Stimme verfügbar – Ansagen fehlen eventuell. Die Anzeige funktioniert trotzdem.
+          No English voice available – announcements may be missing. The display still works.
         </p>
       )}
       <header className="spin-header">
         <h2>
-          Farbe {layerRank}/{nonEmptyLayers.length}: {shownStep ? layerName(threads, shownStep.layer) : ''}
+          Color {layerRank}/{nonEmptyLayers.length}: {shownStep ? layerName(threads, shownStep.layer) : ''}
         </h2>
-        <p>Schritt {stepProgress}</p>
+        <p>Step {stepProgress}</p>
       </header>
       {state.awaitingColorConfirm && upcomingStep && (
         <div role="status" className="spin-color-banner">
           <strong>{announce(upcomingStep, 'long')}</strong>
-          <p>Enter = bestätigen</p>
+          <p>Enter = confirm</p>
           <button type="button" onClick={() => dispatch({ type: 'confirmColor' })}>
-            Farbwechsel bestätigen
+            Confirm color change
           </button>
         </div>
       )}
@@ -181,33 +181,33 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
         className="spin-click-area"
         role="button"
         tabIndex={-1}
-        aria-label="Nächster Schritt"
+        aria-label="Next step"
         onClick={() => dispatch({ type: 'next' })}
         style={{ cursor: 'pointer', textAlign: 'center', padding: '2rem' }}
       >
         {shownStep ? (
           <>
             <p style={{ fontSize: '8rem', margin: 0 }}>{shownStep.kind === 'wrap' ? shownStep.pinLabel : shownStep.startPinLabel}</p>
-            <p style={{ fontSize: '2rem', margin: 0 }}>{shownStep.kind === 'wrap' ? directionText[shownStep.direction] : 'Startpin'}</p>
-            {isFinished && state.position > 0 && <p style={{ fontSize: '2rem', margin: 0 }}>Fertig – alle Farben gespannt.</p>}
+            <p style={{ fontSize: '2rem', margin: 0 }}>{shownStep.kind === 'wrap' ? directionText[shownStep.direction] : 'Start pin'}</p>
+            {isFinished && state.position > 0 && <p style={{ fontSize: '2rem', margin: 0 }}>Done – all colors strung.</p>}
           </>
         ) : null}
       </div>
       <div className="spin-controls">
         <button type="button" onClick={() => dispatch({ type: 'back' })}>
-          Zurück
+          Back
         </button>
         <button type="button" onClick={() => dispatch({ type: 'next' })}>
-          Weiter
+          Next
         </button>
         <button type="button" onClick={() => dispatch({ type: 'pause' })}>
           Pause
         </button>
         <button type="button" disabled={state.position === 0} onClick={() => dispatch({ type: 'toggleBookmark' })}>
-          {state.bookmarks.includes(state.position) ? 'Lesezeichen entfernen' : 'Lesezeichen setzen'}
+          {state.bookmarks.includes(state.position) ? 'Remove bookmark' : 'Add bookmark'}
         </button>
         <label>
-          Blockgröße
+          Block size
           <select
             value={isFreeBlockSize ? freeBlockSizeValue : String(state.blockSize)}
             onChange={(event) => {
@@ -220,14 +220,14 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
                 {size}
               </option>
             ))}
-            <option value={freeBlockSizeValue}>frei</option>
+            <option value={freeBlockSizeValue}>custom</option>
           </select>
         </label>
         {isFreeBlockSize && (
           <input
             type="number"
             min={1}
-            aria-label="Freie Blockgröße"
+            aria-label="Custom block size"
             value={blockSizeDraft}
             onChange={(event) => {
               setBlockSizeDraft(event.target.value)
@@ -240,7 +240,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
           />
         )}
         <label>
-          Tempo: {(state.tempoMs / 1000).toFixed(1).replace('.', ',')} s
+          Tempo: {(state.tempoMs / 1000).toFixed(1)} s
           <input
             type="range"
             min={0.3}
@@ -260,20 +260,20 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
             const bookmarkStep = steps[bookmark - 1]
             return (
               <li key={bookmark}>
-                Schritt {bookmark}
-                {bookmarkStep?.kind === 'wrap' ? `, Pin ${bookmarkStep.pinLabel}` : ''}{' '}
+                Step {bookmark}
+                {bookmarkStep?.kind === 'wrap' ? `, pin ${bookmarkStep.pinLabel}` : ''}{' '}
                 <button type="button" onClick={() => dispatch({ type: 'jumpTo', position: bookmark })}>
-                  Springen
+                  Jump
                 </button>
               </li>
             )
           })}
         </ul>
       )}
-      <canvas ref={canvasRef} aria-label="Bisher gespannt" width={previewResolution} height={previewResolution} />
+      <canvas ref={canvasRef} aria-label="Strung so far" width={previewResolution} height={previewResolution} />
       <p>
         <button type="button" onClick={() => downloadProject(project)}>
-          Sicherung exportieren
+          Export backup
         </button>
       </p>
     </section>

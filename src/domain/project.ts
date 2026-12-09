@@ -77,7 +77,7 @@ export const isResultCurrent = (project: Project): boolean =>
 
 export const serializeProject = (project: Project): string => JSON.stringify(project)
 
-const invalidField = (field: string): Error => new Error(`Ungültige Projektdatei: ${field} fehlt oder ist ungültig.`)
+const invalidField = (field: string): Error => new Error(`Invalid project file: ${field} is missing or invalid.`)
 
 type JsonObject = Record<string, unknown>
 
@@ -188,15 +188,15 @@ export const parseProject = (json: string): Project => {
   try {
     parsed = JSON.parse(json)
   } catch {
-    throw new Error('Die Projektdatei ist keine gültige JSON-Datei.')
+    throw new Error('The project file is not valid JSON.')
   }
   if (typeof parsed !== 'object' || parsed === null || !('schemaVersion' in parsed)) {
-    throw new Error('Die Datei enthält keine Projektversion und ist kein gültiges Projekt.')
+    throw new Error('The file contains no project version and is not a valid project.')
   }
   const { schemaVersion } = parsed as { schemaVersion: unknown }
   if (schemaVersion !== supportedSchemaVersion) {
     throw new Error(
-      `Unbekannte Projektversion ${String(schemaVersion)} – diese App kann nur Version ${supportedSchemaVersion} lesen.`,
+      `Unknown project version ${String(schemaVersion)} – this app can only read version ${supportedSchemaVersion}.`,
     )
   }
   const fields = parsed as JsonObject

@@ -25,7 +25,7 @@ const solved = (sequences: LayerSequence[]) => ({
 const buildProjectWithArchive = (threadsMayDiffer: boolean): Project => {
   const base: Project = {
     ...createProject('Test', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
-    threads: [{ id: 'a', name: 'Rot', hex: '#ff0000' }],
+    threads: [{ id: 'a', name: 'Red', hex: '#ff0000' }],
   }
   const first = withNewResult(base, solved(buildSequences(0)))
   const firstHash = hashSequences(buildSequences(0))
@@ -34,7 +34,7 @@ const buildProjectWithArchive = (threadsMayDiffer: boolean): Project => {
     progressBySequencesHash: { [firstHash]: { position: 3, bookmarks: [], blockSize: 1, tempoMs: 800 } },
   }
   const edited = threadsMayDiffer
-    ? { ...withProgress, threads: [{ id: 'a', name: 'Rot', hex: '#aa0000' }] }
+    ? { ...withProgress, threads: [{ id: 'a', name: 'Red', hex: '#aa0000' }] }
     : withProgress
   const next = withNewResult(edited, solved(buildSequences(1)))
   if (!threadsMayDiffer) return next
@@ -52,41 +52,41 @@ describe('SpinPanel', () => {
   it('offers no selector without archived results', () => {
     const project = buildProjectWithArchive(false)
     renderPanel({ ...project, archivedResults: {} })
-    expect(screen.queryByLabelText('Folge:')).toBeNull()
+    expect(screen.queryByLabelText('Sequence:')).toBeNull()
   })
 
   it('offers current and archived sequences with the archived step count', () => {
     renderPanel(buildProjectWithArchive(false))
-    const options = within(screen.getByLabelText('Folge:')).getAllByRole('option').map((option) => option.textContent)
-    expect(options[0]).toBe('Aktuell')
-    expect(options[1]).toMatch(/^Archiviert vom .+ \(Schritt 3\/5\)$/)
+    const options = within(screen.getByLabelText('Sequence:')).getAllByRole('option').map((option) => option.textContent)
+    expect(options[0]).toBe('Current')
+    expect(options[1]).toMatch(/^Archived on .+ \(step 3\/5\)$/)
   })
 
   it('runs the archived sequence with its own progress and warns when threads may differ', () => {
     renderPanel(buildProjectWithArchive(true))
-    expect(screen.queryByText(/Farben wurden nach dieser Berechnung geändert/)).toBeNull()
-    fireEvent.change(screen.getByLabelText('Folge:'), { target: { value: hashSequences(buildSequences(0)) } })
-    expect(screen.getByText('Farben wurden nach dieser Berechnung geändert – Farbnamen können abweichen.')).toBeTruthy()
-    expect(screen.getByText('Schritt 2 / 4')).toBeTruthy()
+    expect(screen.queryByText(/Colors were changed after this computation/)).toBeNull()
+    fireEvent.change(screen.getByLabelText('Sequence:'), { target: { value: hashSequences(buildSequences(0)) } })
+    expect(screen.getByText('Colors were changed after this computation – color names may differ.')).toBeTruthy()
+    expect(screen.getByText('Step 2 / 4')).toBeTruthy()
   })
 
   it('works with only archived results when the current result is outdated', () => {
     const project = buildProjectWithArchive(false)
     renderPanel({ ...project, result: undefined })
-    expect(within(screen.getByLabelText('Folge:')).getAllByRole('option')).toHaveLength(1)
-    expect(screen.getByText('Schritt 2 / 4')).toBeTruthy()
+    expect(within(screen.getByLabelText('Sequence:')).getAllByRole('option')).toHaveLength(1)
+    expect(screen.getByText('Step 2 / 4')).toBeTruthy()
   })
 
-  it('survives a broken archive with fewer threads than layers and keeps Aktuell usable', () => {
+  it('survives a broken archive with fewer threads than layers and keeps Current usable', () => {
     const project = buildProjectWithArchive(false)
     const hash = hashSequences(buildSequences(0))
     const archived = project.archivedResults[hash]
     const twoLayers = [...buildSequences(0), ...buildSequences(5)]
     const broken = { ...archived, threads: [], result: { ...archived.result, sequences: twoLayers } }
     renderPanel({ ...project, archivedResults: { [hash]: broken } })
-    expect(screen.getByLabelText('Folge:')).toBeTruthy()
-    expect(screen.getByText(/Farbe 1/)).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Folge:'), { target: { value: hash } })
-    expect(screen.getByText(/Farbe 1\/2: Farbe 1/)).toBeTruthy()
+    expect(screen.getByLabelText('Sequence:')).toBeTruthy()
+    expect(screen.getByText(/Color 1/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Sequence:'), { target: { value: hash } })
+    expect(screen.getByText(/Color 1\/2: Color 1/)).toBeTruthy()
   })
 })

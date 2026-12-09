@@ -28,7 +28,7 @@ export function ColorField({ label, hex, onChange }: ColorFieldProps) {
     <div className="color-field">
       <input
         type="color"
-        aria-label={`${label} Farbwähler`}
+        aria-label={`${label} color picker`}
         value={hex.toLowerCase()}
         onChange={(event) => handleValue(event.target.value)}
       />
@@ -44,7 +44,7 @@ export function ColorField({ label, hex, onChange }: ColorFieldProps) {
       <button type="button" onClick={() => setIsPipetteOpen((open) => !open)}>
         Pipette
       </button>
-      {isInvalid && <span role="alert">Ungültiger Farbwert</span>}
+      {isInvalid && <span role="alert">Invalid color value</span>}
       {isPipetteOpen && <Pipette onPick={handleValue} />}
     </div>
   )

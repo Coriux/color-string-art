@@ -62,7 +62,7 @@ export async function loadProjectData(project: Project): Promise<LoadedProjectDa
 }
 
 const invalidFileNameCharacters = /[\\/:*?"<>|\u0000-\u001f]/g
-const fallbackFileName = 'Projekt'
+const fallbackFileName = 'Project'
 const objectUrlRevokeDelayMs = 1000
 
 export const sanitizeFileName = (name: string): string => {

@@ -18,9 +18,9 @@ const totalSteps = (sequences: LayerSequence[]): number =>
 const buildOptionLabels = (project: Project): Record<string, string> =>
   Object.fromEntries(
     Object.entries(project.archivedResults).map(([hash, archived]) => {
-      const archivedAt = new Date(archived.archivedAt).toLocaleDateString('de-DE')
+      const archivedAt = new Date(archived.archivedAt).toLocaleDateString('en-GB')
       const position = project.progressBySequencesHash[hash]?.position ?? 0
-      return [hash, `Archiviert vom ${archivedAt} (Schritt ${position}/${totalSteps(archived.result.sequences)})`]
+      return [hash, `Archived on ${archivedAt} (step ${position}/${totalSteps(archived.result.sequences)})`]
     }),
   )
 
@@ -38,7 +38,7 @@ export function SpinPanel({ project, getLatestProject, onProjectChange }: SpinPa
     <>
       {archivedHashes.length > 0 && (
         <label className="spin-sequence-select">
-          Folge:{' '}
+          Sequence:{' '}
           <select
             value={selection === currentValue ? currentValue : activeHash}
             onChange={(event) => {
@@ -46,7 +46,7 @@ export function SpinPanel({ project, getLatestProject, onProjectChange }: SpinPa
               event.target.blur()
             }}
           >
-            {currentSource && <option value={currentValue}>Aktuell</option>}
+            {currentSource && <option value={currentValue}>Current</option>}
             {archivedHashes.map((hash) => (
               <option key={hash} value={hash}>
                 {optionLabels[hash]}
@@ -56,7 +56,7 @@ export function SpinPanel({ project, getLatestProject, onProjectChange }: SpinPa
         </label>
       )}
       {activeSource.threadsMayDiffer && (
-        <p role="alert">Farben wurden nach dieser Berechnung geändert – Farbnamen können abweichen.</p>
+        <p role="alert">Colors were changed after this computation – color names may differ.</p>
       )}
       <SpinMode
         key={activeHash}

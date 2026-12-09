@@ -11,7 +11,7 @@ export async function decodeImageDataUrl(dataUrl: string): Promise<DecodedImage>
   canvas.width = bitmap.width
   canvas.height = bitmap.height
   const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) throw new Error('Canvas nicht verfügbar')
+  if (!context) throw new Error('Canvas unavailable')
   context.drawImage(bitmap, 0, 0)
   const { width, height } = bitmap
   bitmap.close()

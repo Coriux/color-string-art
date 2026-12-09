@@ -73,7 +73,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
       canvas.width = fitted.width
       canvas.height = fitted.height
       const context = canvas.getContext('2d', { willReadFrequently: true })
-      if (!context) throw new Error('Canvas nicht verfügbar')
+      if (!context) throw new Error('Canvas unavailable')
       context.imageSmoothingQuality = 'high'
       context.drawImage(bitmap, 0, 0, fitted.width, fitted.height)
       bitmap.close()
@@ -91,7 +91,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
       })
       onCropChange(initialCrop)
     } catch {
-      setErrorMessage('Das Bild konnte nicht geladen werden. Bitte eine andere Datei wählen.')
+      setErrorMessage('The image could not be loaded. Please choose a different file.')
     } finally {
       setIsLoading(false)
     }
@@ -176,10 +176,10 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span>Foto auswählen</span>
+        <span>Choose photo</span>
         <input type="file" accept="image/*" onChange={handleFileChange} />
       </label>
-      {isLoading && <p>Bild wird geladen ...</p>}
+      {isLoading && <p>Loading image ...</p>}
       {errorMessage && <p role="alert">{errorMessage}</p>}
       {image && crop && (
         <>
@@ -204,7 +204,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
             />
           </label>
           <p style={{ margin: 0, fontSize: 14 }}>
-            Kreis ziehen, Mausrad oder Regler zoomt.
+            Drag the circle; mouse wheel or slider zooms.
           </p>
         </>
       )}

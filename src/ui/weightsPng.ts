@@ -13,7 +13,7 @@ export function encodeWeightsPng(weights: Float32Array, resolution: number): str
   canvas.width = resolution
   canvas.height = resolution
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('Canvas nicht verfügbar')
+  if (!context) throw new Error('Canvas unavailable')
   context.putImageData(new ImageData(rgba, resolution, resolution), 0, 0)
   return canvas.toDataURL('image/png')
 }
@@ -25,7 +25,7 @@ export async function decodeWeightsPng(dataUrl: string, resolution: number): Pro
   canvas.width = resolution
   canvas.height = resolution
   const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) throw new Error('Canvas nicht verfügbar')
+  if (!context) throw new Error('Canvas unavailable')
   context.imageSmoothingEnabled = false
   context.drawImage(bitmap, 0, 0, resolution, resolution)
   bitmap.close()
