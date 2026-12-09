@@ -12,7 +12,7 @@ export const sampleImages: SampleImage[] = [
     id: 'clownfish',
     title: 'Clownfish',
     file: 'clownfish.jpg',
-    author: 'Wikimedia Commons contributor (not named on the file page)',
+    author: 'Jan Derk',
     license: 'Public domain',
     sourceUrl: 'https://commons.wikimedia.org/wiki/File:Common_clownfish.jpg',
   },

@@ -23,7 +23,7 @@ Built-in samples live in `public/samples/` and are offered as one-click thumbnai
 
 | Sample | Author | License | Source |
 | --- | --- | --- | --- |
-| Clownfish | Wikimedia Commons contributor (not named on the file page) | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Common_clownfish.jpg) |
+| Clownfish | Jan Derk | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Common_clownfish.jpg) |
 | Whale tail | Bernard Spragg. NZ from Christchurch, New Zealand | CC0 | [Commons](https://commons.wikimedia.org/wiki/File:Whale_fluke._%288066472006%29.jpg) |
 | Kingfisher | Frank-2.0 | CC0 | [Commons](https://commons.wikimedia.org/wiki/File:Eisvogel_kingfisher.jpg) |
 | Red poppy | George Chernilevsky | Public domain | [Commons](https://commons.wikimedia.org/wiki/File:Papaver_rhoeas_2017_G1.jpg) |
@@ -32,7 +32,7 @@ Built-in samples live in `public/samples/` and are offered as one-click thumbnai
 
 ## Image credit
 
-`tests/fixtures/clownfish.jpg`: "Common clownfish.jpg" from Wikimedia Commons, public domain. Source: https://commons.wikimedia.org/wiki/File:Common_clownfish.jpg
+`tests/fixtures/clownfish.jpg`: "Common clownfish.jpg" from Wikimedia Commons, public domain, photographed by Jan Derk. Source: https://commons.wikimedia.org/wiki/File:Common_clownfish.jpg
 
 ## License
 
