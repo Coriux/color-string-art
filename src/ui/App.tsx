@@ -12,6 +12,7 @@ import type { ImageReadyPayload } from './ImageStep.tsx'
 import { MaskBrush } from './MaskBrush.tsx'
 import { PaletteStep } from './PaletteStep.tsx'
 import { RimSetup } from './RimSetup.tsx'
+import { SpinMode } from './SpinMode.tsx'
 import { StartScreen } from './StartScreen.tsx'
 import { computeTarget, createProject, defaultFrame, downloadProject, fileNameWithoutExtension, loadProjectData } from './projectFile.ts'
 import type { LoadedProjectData } from './projectFile.ts'
@@ -250,7 +251,7 @@ export default function App() {
           }}
         />
       )}
-      {hasImage && step === 'spin' && <p>Spann-Modus folgt</p>}
+      {hasImage && step === 'spin' && <SpinMode project={project} onProjectChange={(changes) => commitProject(changes, true)} />}
     </main>
   )
 }
