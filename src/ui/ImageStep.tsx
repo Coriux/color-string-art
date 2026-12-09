@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent } from 'react'
 import { fitWithin, flattenOnWhite } from '../domain/imageInput.ts'
 import type { CropSquare } from '../domain/imageInput.ts'
+import { sampleImages } from './samples.ts'
+import type { SampleImage } from './samples.ts'
 
 export interface ImageReadyPayload {
   sourceImageDataUrl: string
@@ -25,6 +27,10 @@ interface LoadedImage {
 
 const maxImageSide = 2048
 const minimumCropShare = 0.1
+const thumbnailSize = 72
+const loadErrorText = 'The image could not be loaded. Please choose a different file.'
+const sampleErrorText = 'The sample image could not be loaded. Please try again or choose your own photo.'
+const sampleUrl = (sample: SampleImage): string => `${import.meta.env.BASE_URL}samples/${sample.file}`
 
 function centeredCrop(width: number, height: number): CropSquare {
   const size = Math.min(width, height)
@@ -46,6 +52,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
   const [crop, setCrop] = useState<CropSquare | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [showCredits, setShowCredits] = useState(false)
   const displayCanvasRef = useRef<HTMLCanvasElement>(null)
   const dragRef = useRef<{ pointerX: number; pointerY: number; crop: CropSquare } | null>(null)
   const cropRef = useRef<CropSquare | null>(null)
@@ -61,41 +68,57 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
     [image, onCropChange],
   )
 
-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
+  const loadImageFile = async (file: File) => {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    const fitted = fitWithin(bitmap.width, bitmap.height, maxImageSide)
+    const canvas = document.createElement('canvas')
+    canvas.width = fitted.width
+    canvas.height = fitted.height
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) throw new Error('Canvas unavailable')
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(bitmap, 0, 0, fitted.width, fitted.height)
+    bitmap.close()
+    const rgba = flattenOnWhite(context.getImageData(0, 0, fitted.width, fitted.height).data)
+    context.putImageData(new ImageData(rgba, fitted.width, fitted.height), 0, 0)
+    const initialCrop = centeredCrop(fitted.width, fitted.height)
+    setImage({ width: fitted.width, height: fitted.height, rgba, canvas })
+    setCrop(initialCrop)
+    onImageReady({
+      sourceImageDataUrl: canvas.toDataURL('image/jpeg', 0.85),
+      width: fitted.width,
+      height: fitted.height,
+      rgba,
+      fileName: file.name,
+    })
+    onCropChange(initialCrop)
+  }
+
+  const runLoad = async (load: () => Promise<void>, failureText: string) => {
     setIsLoading(true)
     setErrorMessage(null)
     try {
-      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-      const fitted = fitWithin(bitmap.width, bitmap.height, maxImageSide)
-      const canvas = document.createElement('canvas')
-      canvas.width = fitted.width
-      canvas.height = fitted.height
-      const context = canvas.getContext('2d', { willReadFrequently: true })
-      if (!context) throw new Error('Canvas unavailable')
-      context.imageSmoothingQuality = 'high'
-      context.drawImage(bitmap, 0, 0, fitted.width, fitted.height)
-      bitmap.close()
-      const rgba = flattenOnWhite(context.getImageData(0, 0, fitted.width, fitted.height).data)
-      context.putImageData(new ImageData(rgba, fitted.width, fitted.height), 0, 0)
-      const initialCrop = centeredCrop(fitted.width, fitted.height)
-      setImage({ width: fitted.width, height: fitted.height, rgba, canvas })
-      setCrop(initialCrop)
-      onImageReady({
-        sourceImageDataUrl: canvas.toDataURL('image/jpeg', 0.85),
-        width: fitted.width,
-        height: fitted.height,
-        rgba,
-        fileName: file.name,
-      })
-      onCropChange(initialCrop)
+      await load()
     } catch {
-      setErrorMessage('The image could not be loaded. Please choose a different file.')
+      setErrorMessage(failureText)
     } finally {
       setIsLoading(false)
     }
   }
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    await runLoad(() => loadImageFile(file), loadErrorText)
+  }
+
+  const handleSampleClick = (sample: SampleImage) =>
+    runLoad(async () => {
+      const response = await fetch(sampleUrl(sample))
+      if (!response.ok) throw new Error(`Sample request failed (${response.status})`)
+      const blob = await response.blob()
+      await loadImageFile(new File([blob], `${sample.title}.jpg`, { type: blob.type || 'image/jpeg' }))
+    }, sampleErrorText)
 
   useEffect(() => {
     const display = displayCanvasRef.current
@@ -179,7 +202,49 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
         <span>Choose photo</span>
         <input type="file" accept="image/*" onChange={handleFileChange} />
       </label>
-      {isLoading && <p>Loading image ...</p>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span>Or try a sample:</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {sampleImages.map((sample) => (
+            <button
+              key={sample.id}
+              type="button"
+              title={sample.title}
+              aria-label={sample.title}
+              disabled={isLoading}
+              onClick={() => handleSampleClick(sample)}
+              style={{ padding: 0, width: thumbnailSize, height: thumbnailSize, overflow: 'hidden', cursor: 'pointer' }}
+            >
+              <img
+                src={sampleUrl(sample)}
+                alt=""
+                width={thumbnailSize}
+                height={thumbnailSize}
+                style={{ display: 'block', objectFit: 'cover', width: '100%', height: '100%' }}
+              />
+            </button>
+          ))}
+        </div>
+        <p style={{ margin: 0, fontSize: 13 }}>
+          Sample photos: public domain / CC0 via Wikimedia Commons{' '}
+          <button type="button" aria-expanded={showCredits} onClick={() => setShowCredits((shown) => !shown)}>
+            Credits
+          </button>
+        </p>
+        {showCredits && (
+          <ul style={{ margin: 0, fontSize: 13 }}>
+            {sampleImages.map((sample) => (
+              <li key={sample.id}>
+                {sample.title} – {sample.author} – {sample.license} –{' '}
+                <a href={sample.sourceUrl} target="_blank" rel="noopener">
+                  Wikimedia Commons
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {isLoading && <p>Loading…</p>}
       {errorMessage && <p role="alert">{errorMessage}</p>}
       {image && crop && (
         <>

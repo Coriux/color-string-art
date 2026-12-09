@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { ImageStep } from '../../src/ui/ImageStep.tsx'
+import { sampleImages } from '../../src/ui/samples.ts'
+
+const fakeContext = {
+  imageSmoothingQuality: 'high',
+  drawImage: vi.fn(),
+  getImageData: () => ({ data: new Uint8ClampedArray(2 * 2 * 4).fill(200) }),
+  putImageData: vi.fn(),
+  save: vi.fn(),
+  restore: vi.fn(),
+  beginPath: vi.fn(),
+  rect: vi.fn(),
+  arc: vi.fn(),
+  fill: vi.fn(),
+  stroke: vi.fn(),
+}
+
+beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeContext as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,AAAA')
+  vi.stubGlobal(
+    'ImageData',
+    class {
+      data: Uint8ClampedArray
+      width: number
+      height: number
+      constructor(data: Uint8ClampedArray, width: number, height: number) {
+        this.data = data
+        this.width = width
+        this.height = height
+      }
+    },
+  )
+  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 2, height: 2, close: vi.fn() }))
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('ImageStep samples', () => {
+  it('renders one button per sample with its title', () => {
+    render(<ImageStep onImageReady={vi.fn()} onCropChange={vi.fn()} />)
+    for (const sample of sampleImages) {
+      expect(screen.getByRole('button', { name: sample.title })).toBeTruthy()
+    }
+    expect(sampleImages).toHaveLength(6)
+  })
+
+  it('fetches the sample file and reports it through the shared loader', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(new Blob(['jpg'], { type: 'image/jpeg' })))
+    vi.stubGlobal('fetch', fetchMock)
+    const onImageReady = vi.fn()
+    const onCropChange = vi.fn()
+    render(<ImageStep onImageReady={onImageReady} onCropChange={onCropChange} />)
+    const whale = sampleImages.find((sample) => sample.id === 'whale')!
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: whale.title }))
+    })
+    await waitFor(() => expect(onImageReady).toHaveBeenCalledTimes(1))
+    expect(fetchMock).toHaveBeenCalledWith(`${import.meta.env.BASE_URL}samples/${whale.file}`)
+    expect(createImageBitmap).toHaveBeenCalledWith(expect.any(File), { imageOrientation: 'from-image' })
+    expect(onImageReady.mock.calls[0][0].fileName).toBe('Whale tail.jpg')
+    expect(onImageReady.mock.calls[0][0].width).toBe(2)
+    expect(onCropChange).toHaveBeenCalled()
+  })
+
+  it('shows a loading state while fetching', async () => {
+    let resolveFetch: (response: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>((resolve) => { resolveFetch = resolve })))
+    render(<ImageStep onImageReady={vi.fn()} onCropChange={vi.fn()} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: sampleImages[0].title }))
+    })
+    expect(screen.getByText('Loading…')).toBeTruthy()
+    await act(async () => {
+      resolveFetch(new Response(new Blob(['jpg'])))
+    })
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
+  })
+
+  it('shows an error when the fetch fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('nope', { status: 404 })))
+    const onImageReady = vi.fn()
+    render(<ImageStep onImageReady={onImageReady} onCropChange={vi.fn()} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: sampleImages[0].title }))
+    })
+    expect((await screen.findByRole('alert')).textContent).toMatch(/sample/i)
+    expect(onImageReady).not.toHaveBeenCalled()
+  })
+
+  it('lists credits behind a toggle', () => {
+    render(<ImageStep onImageReady={vi.fn()} onCropChange={vi.fn()} />)
+    expect(screen.getByText('Sample photos: public domain / CC0 via Wikimedia Commons')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /commons/i })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Credits' }))
+    const links = screen.getAllByRole('link')
+    expect(links).toHaveLength(6)
+    expect(links[0].getAttribute('target')).toBe('_blank')
+    expect(links[0].getAttribute('rel')).toBe('noopener')
+  })
+})
