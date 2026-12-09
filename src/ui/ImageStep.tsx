@@ -8,6 +8,7 @@ export interface ImageReadyPayload {
   width: number
   height: number
   rgba: Uint8ClampedArray
+  fileName: string
 }
 
 interface ImageStepProps {
@@ -86,6 +87,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
         width: fitted.width,
         height: fitted.height,
         rgba,
+        fileName: file.name,
       })
       onCropChange(initialCrop)
     } catch {

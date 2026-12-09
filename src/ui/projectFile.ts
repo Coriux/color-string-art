@@ -1,0 +1,71 @@
+import { defaultErrorMetric } from '../engine/types.ts'
+import type { FrameConfig } from '../engine/types.ts'
+import { cropToTarget } from '../domain/imageInput.ts'
+import type { CropSquare } from '../domain/imageInput.ts'
+import { defaultPinNumbering } from '../domain/pinNumbering.ts'
+import { serializeProject } from '../domain/project.ts'
+import type { Project } from '../domain/project.ts'
+import { decodeImageDataUrl } from './imageDecode.ts'
+import type { DecodedImage } from './imageDecode.ts'
+import { decodeWeightsPng } from './weightsPng.ts'
+
+export const defaultFrame: FrameConfig = {
+  pinCount: 288,
+  hoopDiameterMm: 630,
+  nailDiameterMm: 1.5,
+  threadDiameterMm: 0.22,
+  minPinGap: 20,
+  simResolution: 400,
+}
+
+const defaultTotalBudgetMeters = 3000
+
+export const fileNameWithoutExtension = (fileName: string): string => fileName.replace(/\.[^./\\]+$/, '')
+
+export const createProject = (
+  name: string,
+  sourceImageDataUrl: string,
+  crop: CropSquare,
+  weightsPng: string,
+): Project => ({
+  schemaVersion: 1,
+  id: crypto.randomUUID(),
+  name,
+  createdAt: new Date().toISOString(),
+  sourceImageDataUrl,
+  crop,
+  weightsPng,
+  frame: { ...defaultFrame },
+  background: '#FFFFFF',
+  numbering: { ...defaultPinNumbering },
+  threads: [],
+  metric: defaultErrorMetric,
+  totalBudgetMeters: defaultTotalBudgetMeters,
+  layerBudgetMeters: [],
+  progressBySequencesHash: {},
+})
+
+export interface LoadedProjectData {
+  image: DecodedImage
+  weights: Float32Array
+  target: Float32Array
+}
+
+export const computeTarget = (image: DecodedImage, crop: CropSquare, resolution: number): Float32Array =>
+  cropToTarget(image.rgba, image.width, image.height, crop, resolution)
+
+export async function loadProjectData(project: Project): Promise<LoadedProjectData> {
+  const image = await decodeImageDataUrl(project.sourceImageDataUrl)
+  const weights = await decodeWeightsPng(project.weightsPng, project.frame.simResolution)
+  return { image, weights, target: computeTarget(image, project.crop, project.frame.simResolution) }
+}
+
+export function downloadProject(project: Project): void {
+  const blob = new Blob([serializeProject(project)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${project.name}.json`
+  link.click()
+  URL.revokeObjectURL(url)
+}

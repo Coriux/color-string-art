@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { circleWeights } from '../domain/imageInput.ts'
+import type { CropSquare } from '../domain/imageInput.ts'
+import { parseProject } from '../domain/project.ts'
+import type { Project } from '../domain/project.ts'
+import type { Thread } from '../engine/types.ts'
+import { storage } from '../platform/storage.ts'
+import type { ProjectSummary } from '../platform/storage.ts'
+import { ComputeStep } from './ComputeStep.tsx'
+import { ImageStep } from './ImageStep.tsx'
+import type { ImageReadyPayload } from './ImageStep.tsx'
+import { MaskBrush } from './MaskBrush.tsx'
+import { PaletteStep } from './PaletteStep.tsx'
+import { RimSetup } from './RimSetup.tsx'
+import { StartScreen } from './StartScreen.tsx'
+import { computeTarget, createProject, downloadProject, fileNameWithoutExtension, loadProjectData } from './projectFile.ts'
+import type { LoadedProjectData } from './projectFile.ts'
+import { encodeWeightsPng } from './weightsPng.ts'
+import './App.css'
+
+type StepId = 'image' | 'brush' | 'palette' | 'rim' | 'compute' | 'spin'
+
+const steps: { id: StepId; label: string }[] = [
+  { id: 'image', label: 'Bild' },
+  { id: 'brush', label: 'Pinsel' },
+  { id: 'palette', label: 'Farben' },
+  { id: 'rim', label: 'Felge' },
+  { id: 'compute', label: 'Berechnen' },
+  { id: 'spin', label: 'Spannen' },
+]
+
+interface OpenProject {
+  project: Project
+  data: LoadedProjectData | null
+}
+
+export default function App() {
+  const [open, setOpen] = useState<OpenProject | null>(null)
+  const [step, setStep] = useState<StepId>('image')
+  const [isCreating, setIsCreating] = useState(false)
+  const [projects, setProjects] = useState<ProjectSummary[]>([])
+  const [message, setMessage] = useState<string | null>(null)
+  const cropRef = useRef<CropSquare | null>(null)
+  const openRef = useRef<OpenProject | null>(null)
+  openRef.current = open
+
+  const refreshProjects = useCallback(async () => setProjects(await storage.listProjects()), [])
+
+  useEffect(() => {
+    refreshProjects()
+  }, [refreshProjects])
+
+  const commitProject = useCallback((project: Project, persist: boolean) => {
+    setOpen((current) => (current ? { ...current, project } : current))
+    if (persist) storage.saveProject(project)
+  }, [])
+
+  const handleImageReady = (payload: ImageReadyPayload) => {
+    const size = Math.min(payload.width, payload.height)
+    const crop = { left: (payload.width - size) / 2, top: (payload.height - size) / 2, size }
+    cropRef.current = crop
+    const frameResolution = 400
+    const weights = circleWeights(frameResolution)
+    const project = createProject(
+      fileNameWithoutExtension(payload.fileName),
+      payload.sourceImageDataUrl,
+      crop,
+      encodeWeightsPng(weights, frameResolution),
+    )
+    const image = { width: payload.width, height: payload.height, rgba: payload.rgba }
+    setOpen({
+      project,
+      data: { image, weights, target: computeTarget(image, crop, project.frame.simResolution) },
+    })
+    storage.saveProject(project).then(refreshProjects)
+  }
+
+  const handleCropChange = useCallback((crop: CropSquare) => {
+    cropRef.current = crop
+  }, [])
+
+  const goToStep = (next: StepId) => {
+    const current = openRef.current
+    if (!current) return
+    let { project, data } = current
+    if (step === 'image' && next !== 'image' && data && cropRef.current) {
+      const crop = cropRef.current
+      project = { ...project, crop }
+      data = { ...data, target: computeTarget(data.image, crop, project.frame.simResolution) }
+      setOpen({ project, data })
+    }
+    storage.saveProject(project)
+    setStep(next)
+  }
+
+  const handleWeightsChange = (weights: Float32Array) => {
+    const current = openRef.current
+    if (!current?.data) return
+    const project = { ...current.project, weightsPng: encodeWeightsPng(weights, current.project.frame.simResolution) }
+    setOpen({ project, data: { ...current.data, weights } })
+  }
+
+  const handleThreadsChange = (threads: Thread[]) =>
+    open && commitProject({ ...open.project, threads }, false)
+
+  const handleOpenProject = async (id: string) => {
+    setMessage(null)
+    try {
+      const project = await storage.loadProject(id)
+      if (!project) throw new Error('Das Projekt wurde nicht gefunden.')
+      const data = await loadProjectData(project)
+      cropRef.current = project.crop
+      setOpen({ project, data })
+      setStep('brush')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Das Projekt konnte nicht geöffnet werden.')
+    }
+  }
+
+  const handleImport = async (file: File) => {
+    setMessage(null)
+    try {
+      const project = parseProject(await file.text())
+      await storage.saveProject(project)
+      await refreshProjects()
+      await handleOpenProject(project.id)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Der Import ist fehlgeschlagen.')
+    }
+  }
+
+  const handleBackToList = async () => {
+    if (open) await storage.saveProject(open.project)
+    setOpen(null)
+    setIsCreating(false)
+    await refreshProjects()
+  }
+
+  if (!open && !isCreating) {
+    return (
+      <main className="app">
+        <h1>Farbige String Art</h1>
+        <StartScreen
+          projects={projects}
+          errorMessage={message}
+          onOpen={handleOpenProject}
+          onImport={handleImport}
+          onCreate={() => {
+            setStep('image')
+            setIsCreating(true)
+          }}
+        />
+      </main>
+    )
+  }
+
+  const project = open?.project
+  const data = open?.data
+  const hasImage = project !== undefined && data !== null && data !== undefined
+  const isStepEnabled = (id: StepId): boolean => {
+    if (id === 'image') return true
+    if (!hasImage) return false
+    if (id === 'compute') return project.threads.length > 0
+    if (id === 'spin') return project.result !== undefined
+    return true
+  }
+
+  return (
+    <main className="app">
+      <header className="app-header">
+        <h1>Farbige String Art</h1>
+        {project && (
+          <input
+            type="text"
+            aria-label="Projektname"
+            value={project.name}
+            onChange={(event) => commitProject({ ...project, name: event.target.value }, false)}
+          />
+        )}
+        <button type="button" onClick={handleBackToList}>
+          Projektliste
+        </button>
+        {project && (
+          <button type="button" onClick={() => downloadProject(project)}>
+            Export (JSON)
+          </button>
+        )}
+      </header>
+      <nav className="step-bar">
+        {steps.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            aria-current={step === entry.id ? 'step' : undefined}
+            disabled={!isStepEnabled(entry.id)}
+            onClick={() => goToStep(entry.id)}
+          >
+            {entry.label}
+          </button>
+        ))}
+      </nav>
+      <div hidden={step !== 'image'}>
+        <ImageStep onImageReady={handleImageReady} onCropChange={handleCropChange} />
+        {hasImage && <p>Ein neues Foto erzeugt ein neues Projekt.</p>}
+      </div>
+      {hasImage && step === 'brush' && (
+        <MaskBrush
+          target={data.target}
+          resolution={project.frame.simResolution}
+          initialWeights={data.weights}
+          onWeightsChange={handleWeightsChange}
+        />
+      )}
+      {hasImage && step === 'palette' && (
+        <PaletteStep
+          target={data.target}
+          weights={data.weights}
+          resolution={project.frame.simResolution}
+          background={project.background}
+          threads={project.threads}
+          onBackgroundChange={(background) => commitProject({ ...project, background }, false)}
+          onThreadsChange={handleThreadsChange}
+        />
+      )}
+      {hasImage && step === 'rim' && (
+        <RimSetup
+          frame={project.frame}
+          numbering={project.numbering}
+          onFrameChange={(frame) => commitProject({ ...project, frame }, false)}
+          onNumberingChange={(numbering) => commitProject({ ...project, numbering }, false)}
+        />
+      )}
+      {hasImage && step === 'compute' && (
+        <ComputeStep
+          project={project}
+          target={data.target}
+          weights={data.weights}
+          onProjectChange={(next) => {
+            commitProject(next, true)
+            if (next.result !== project.result) refreshProjects()
+          }}
+        />
+      )}
+      {hasImage && step === 'spin' && <p>Spann-Modus folgt</p>}
+    </main>
+  )
+}

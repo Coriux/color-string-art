@@ -1,0 +1,17 @@
+.app { max-width: 900px; margin: 0 auto; padding: 16px; font-family: system-ui, sans-serif; }
+.app-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.app-header h1 { margin: 0; font-size: 1.4rem; }
+.step-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.step-bar button[aria-current='step'] { font-weight: 700; text-decoration: underline; }
+.step-panel { display: flex; flex-direction: column; gap: 12px; }
+.button-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.field-grid label, .button-row label { display: flex; flex-direction: column; gap: 4px; }
+.rim-graphic { width: 100%; max-width: 640px; align-self: center; }
+.preview-canvas { width: 100%; max-width: 640px; aspect-ratio: 1 / 1; }
+.swatch { display: inline-block; width: 20px; height: 20px; border: 1px solid #888; vertical-align: middle; }
+.thread-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.library-table { border-collapse: collapse; width: 100%; }
+.library-table td, .library-table th, .result-table td, .result-table th { padding: 4px 8px; text-align: left; border-bottom: 1px solid #ddd; }
+.color-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.project-list li { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
