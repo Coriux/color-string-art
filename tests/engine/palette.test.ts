@@ -6,13 +6,17 @@ import type { Rgb } from '../../src/engine/types.ts'
 
 const resolution = 64
 
-function buildTarget(colorAt: (x: number, y: number) => Rgb) {
-  const target = new Float32Array(resolution * resolution * 3)
-  const weights = new Float32Array(resolution * resolution).fill(1)
-  for (let y = 0; y < resolution; y++) {
-    for (let x = 0; x < resolution; x++) {
-      const color = colorAt(x, y)
-      target.set(color, (y * resolution + x) * 3)
+function buildTarget(
+  colorAt: (x: number, y: number) => Rgb,
+  size = resolution,
+  weightAt: (x: number, y: number) => number = () => 1,
+) {
+  const target = new Float32Array(size * size * 3)
+  const weights = new Float32Array(size * size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      target.set(colorAt(x, y), (y * size + x) * 3)
+      weights[y * size + x] = weightAt(x, y)
     }
   }
   return { target, weights }
@@ -49,7 +53,9 @@ describe('suggestPalette', () => {
   })
 
   it('result is sorted light to dark and has exactly count entries', () => {
-    const { target, weights } = buildTarget((x, y) => hexToLinearRgb(x < 32 ? (y < 32 ? '#1B2A6B' : '#C8102E') : '#3A9A3A'))
+    const { target, weights } = buildTarget((x, y) =>
+      hexToLinearRgb(x < 32 ? (y < 32 ? '#1B2A6B' : '#C8102E') : '#3A9A3A'),
+    )
     const palette = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4)
     expect(palette).toHaveLength(4)
     expect(palette).toEqual(sortLightToDark(palette))
@@ -66,5 +72,24 @@ describe('suggestPalette', () => {
     const { target, weights } = buildTarget(() => orange)
     const palette = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 1, ['rot', 'braun'])
     expect(palette.map((thread) => thread.id).sort()).toEqual(['braun', 'rot'])
+  })
+
+  it('downscales targets larger than 64 pixels across the whole image', () => {
+    const size = 128
+    const { target, weights } = buildTarget((x) => (x < size / 2 ? white : orange), size)
+    const palette = suggestPalette(target, weights, size, defaultThreadLibrary, white, 1)
+    expect(palette[0].id).toBe('orange')
+  })
+
+  it('ignores weight-0 regions of a distinct color', () => {
+    const size = 128
+    const royalBlue = hexToLinearRgb('#1F4FB4')
+    const { target, weights } = buildTarget(
+      (x) => (x < size / 4 ? orange : royalBlue),
+      size,
+      (x) => (x < size / 4 ? 1 : 0),
+    )
+    const palette = suggestPalette(target, weights, size, defaultThreadLibrary, white, 1)
+    expect(palette[0].id).toBe('orange')
   })
 })
