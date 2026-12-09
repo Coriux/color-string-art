@@ -251,7 +251,7 @@ export default function App() {
           }}
         />
       )}
-      {hasImage && step === 'spin' && <SpinMode project={project} onProjectChange={(changes) => commitProject(changes, true)} />}
+      {hasImage && step === 'spin' && <SpinMode project={project} getLatestProject={() => openRef.current!.project} onProjectChange={(changes) => commitProject(changes, true)} />}
     </main>
   )
 }

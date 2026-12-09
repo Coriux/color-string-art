@@ -52,7 +52,7 @@ afterEach(() => {
 
 const setUpBlock = async (blockSize: number, speaker: Speaker, onProjectChange = vi.fn()) => {
   const project = buildProject()
-  const hook = renderHook(() => useSpinController(project, onProjectChange, speaker))
+  const hook = renderHook(() => useSpinController(project, () => project, onProjectChange, speaker))
   act(() => hook.result.current.dispatch({ type: 'setBlockSize', size: blockSize }))
   act(() => hook.result.current.dispatch({ type: 'setTempo', ms: 100 }))
   act(() => hook.result.current.dispatch({ type: 'next' }))
@@ -96,6 +96,8 @@ describe('useSpinController', () => {
   it('steps through a block at tempo speed when speech is unavailable', async () => {
     const speaker: Speaker = { available: false, germanVoice: false, speak: () => Promise.resolve(), cancel: () => {} }
     const { hook } = await setUpBlock(5, speaker)
+    await act(async () => vi.advanceTimersByTimeAsync(150))
+    expect(hook.result.current.state.position).toBe(3)
     await act(async () => vi.advanceTimersByTimeAsync(5 * 100))
     expect(hook.result.current.state.position).toBe(6)
     expect(hook.result.current.state.queue).toEqual([])

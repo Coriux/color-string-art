@@ -13,6 +13,7 @@ import { useSpinController } from './useSpinController.ts'
 
 interface SpinModeProps {
   project: Project
+  getLatestProject: () => Project
   onProjectChange: (changes: Partial<Project>) => void
 }
 
@@ -34,11 +35,12 @@ const strungSoFar = (sequences: LayerSequence[], steps: SpinStep[], position: nu
   return sequences.map((sequence, layer) => ({ start: sequence.start, steps: sequence.steps.slice(0, completedWraps[layer]) }))
 }
 
-export function SpinMode({ project, onProjectChange }: SpinModeProps) {
+export function SpinMode({ project, getLatestProject, onProjectChange }: SpinModeProps) {
   const speaker = useMemo(() => createSpeaker(), [])
-  const { state, steps, dispatch } = useSpinController(project, onProjectChange, speaker)
+  const { state, steps, dispatch } = useSpinController(project, getLatestProject, onProjectChange, speaker)
   const [, setVoicesVersion] = useState(0)
   const [isFreeBlockSize, setIsFreeBlockSize] = useState(!presetBlockSizes.includes(state.blockSize))
+  const [blockSizeDraft, setBlockSizeDraft] = useState(String(state.blockSize))
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const sequences = project.result?.sequences ?? []
 
@@ -64,18 +66,30 @@ export function SpinMode({ project, onProjectChange }: SpinModeProps) {
   }, [])
 
   useEffect(() => {
+    const isActivationKey = (event: KeyboardEvent) => event.key === ' ' || event.key === 'Enter'
     const handleKey = (event: KeyboardEvent) => {
-      if (isTypingTarget(event.target)) return
-      if (event.key === ' ') {
+      if (isTypingTarget(event.target) || event.ctrlKey || event.metaKey || event.altKey) return
+      if (isActivationKey(event)) {
         event.preventDefault()
-        dispatch({ type: 'next' })
-      } else if (event.key === 'ArrowLeft') dispatch({ type: 'back' })
+        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
+      }
+      if (event.repeat) return
+      if (event.key === ' ') dispatch({ type: 'next' })
+      else if (event.key === 'ArrowLeft') dispatch({ type: 'back' })
       else if (event.key === 'b' || event.key === 'B') dispatch({ type: 'toggleBookmark' })
       else if (event.key === 'p' || event.key === 'P') dispatch({ type: 'pause' })
       else if (event.key === 'Enter') dispatch({ type: 'confirmColor' })
     }
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (isTypingTarget(event.target) || event.ctrlKey || event.metaKey || event.altKey) return
+      if (isActivationKey(event)) event.preventDefault()
+    }
     window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
+    window.addEventListener('keyup', handleKeyUp)
+    return () => {
+      window.removeEventListener('keydown', handleKey)
+      window.removeEventListener('keyup', handleKeyUp)
+    }
   }, [dispatch])
 
   useEffect(() => {
@@ -125,9 +139,11 @@ export function SpinMode({ project, onProjectChange }: SpinModeProps) {
   const changeBlockSizeSelection = (value: string) => {
     if (value === freeBlockSizeValue) {
       setIsFreeBlockSize(true)
+      setBlockSizeDraft(String(state.blockSize))
       return
     }
     setIsFreeBlockSize(false)
+    setBlockSizeDraft(value)
     dispatch({ type: 'setBlockSize', size: Number(value) })
   }
 
@@ -202,8 +218,12 @@ export function SpinMode({ project, onProjectChange }: SpinModeProps) {
             type="number"
             min={1}
             aria-label="Freie Blockgröße"
-            value={state.blockSize}
-            onChange={(event) => dispatch({ type: 'setBlockSize', size: Number(event.target.value) })}
+            value={blockSizeDraft}
+            onChange={(event) => {
+              setBlockSizeDraft(event.target.value)
+              const size = Number(event.target.value)
+              if (event.target.value.trim() !== '' && Number.isInteger(size) && size >= 1) dispatch({ type: 'setBlockSize', size })
+            }}
           />
         )}
         <label>

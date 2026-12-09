@@ -3,7 +3,7 @@ import { buildSpinSteps } from '../domain/spinSteps.ts'
 import type { SpinStep } from '../domain/spinSteps.ts'
 import { fromProgress, initialSpinState, spinReducer, toProgress } from '../domain/spinReducer.ts'
 import type { SpinAction, SpinState } from '../domain/spinReducer.ts'
-import type { Project, SpinProgress } from '../domain/project.ts'
+import type { Project } from '../domain/project.ts'
 import type { Speaker } from '../platform/speaker.ts'
 
 export interface SpinController {
@@ -13,6 +13,7 @@ export interface SpinController {
 }
 
 const cancellingActions: SpinAction['type'][] = ['pause', 'back', 'jumpTo', 'confirmColor']
+const tempoPersistDelayMs = 300
 const persistingActions: SpinAction['type'][] = [
   'stepSpoken',
   'confirmColor',
@@ -20,11 +21,11 @@ const persistingActions: SpinAction['type'][] = [
   'jumpTo',
   'back',
   'setBlockSize',
-  'setTempo',
 ]
 
 export function useSpinController(
   project: Project,
+  getLatestProject: () => Project,
   onProjectChange: (changes: Partial<Project>) => void,
   speaker: Speaker,
 ): SpinController {
@@ -42,25 +43,25 @@ export function useSpinController(
   const [state, setState] = useState<SpinState>(stateRef.current)
   const stepsRef = useRef(steps)
   stepsRef.current = steps
-  const projectRef = useRef(project)
-  projectRef.current = project
+  const getLatestProjectRef = useRef(getLatestProject)
+  getLatestProjectRef.current = getLatestProject
   const speakerRef = useRef(speaker)
   speakerRef.current = speaker
   const onProjectChangeRef = useRef(onProjectChange)
   onProjectChangeRef.current = onProjectChange
-  const writtenProgressRef = useRef<Record<string, SpinProgress>>({})
+  const tempoPersistTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const generationRef = useRef(0)
   const tempoTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const persist = useCallback(() => {
-    const hash = projectRef.current.result?.sequencesHash
+    clearTimeout(tempoPersistTimerRef.current)
+    tempoPersistTimerRef.current = undefined
+    const latest = getLatestProjectRef.current()
+    const hash = latest.result?.sequencesHash
     if (hash === undefined) return
-    writtenProgressRef.current = {
-      ...projectRef.current.progressBySequencesHash,
-      ...writtenProgressRef.current,
-      [hash]: toProgress(stateRef.current),
-    }
-    onProjectChangeRef.current({ progressBySequencesHash: writtenProgressRef.current })
+    onProjectChangeRef.current({
+      progressBySequencesHash: { ...latest.progressBySequencesHash, [hash]: toProgress(stateRef.current) },
+    })
   }, [])
 
   const cancelPlayback = useCallback(() => {
@@ -76,6 +77,10 @@ export function useSpinController(
       stateRef.current = result.state
       setState(result.state)
       if (persistingActions.includes(action.type)) persist()
+      else if (action.type === 'setTempo') {
+        clearTimeout(tempoPersistTimerRef.current)
+        tempoPersistTimerRef.current = setTimeout(persist, tempoPersistDelayMs)
+      }
       return result.utterances
     },
     [persist],
@@ -133,9 +138,10 @@ export function useSpinController(
     () => () => {
       generationRef.current += 1
       clearTimeout(tempoTimerRef.current)
+      if (tempoPersistTimerRef.current !== undefined) persist()
       speakerRef.current.cancel()
     },
-    [],
+    [persist],
   )
 
   return { state, steps, dispatch }
