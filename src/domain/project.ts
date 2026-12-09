@@ -16,6 +16,8 @@ export interface ProjectResult {
   meanCoverage: number
   sequencesHash: string
   inputFingerprint?: string
+  inputThreads?: Thread[]
+  inputFrame?: FrameConfig
 }
 
 export interface ArchivedResult {
@@ -92,10 +94,14 @@ const requireField = (condition: boolean, field: string): void => {
   if (!condition) throw invalidField(field)
 }
 
-const validateStep = (step: unknown, pinCount: number): boolean =>
-  isObject(step) && Number.isInteger(step.pin) && (step.pin as number) >= 0 && (step.pin as number) < pinCount && isDirection(step.direction)
+const validateStep = (step: unknown, pinCount: number | undefined): boolean =>
+  isObject(step) &&
+  Number.isInteger(step.pin) &&
+  (step.pin as number) >= 0 &&
+  (pinCount === undefined || (step.pin as number) < pinCount) &&
+  isDirection(step.direction)
 
-const validateSequences = (sequences: unknown, pinCount: number): boolean =>
+const validateSequences = (sequences: unknown, pinCount: number | undefined): boolean =>
   Array.isArray(sequences) &&
   sequences.every(
     (sequence) =>
@@ -123,10 +129,13 @@ const validateThreads = (threads: unknown, prefix: string): Thread[] => {
   return threads as Thread[]
 }
 
-const validateResult = (result: unknown, pinCount: number, prefix: string): ProjectResult => {
+const validateResult = (result: unknown, enforcePinLimit: boolean, prefix: string): ProjectResult => {
   requireField(isObject(result), prefix)
   const fields = result as JsonObject
-  requireField(validateSequences(fields.sequences, pinCount), `${prefix}.sequences`)
+  const inputFrame = fields.inputFrame === undefined ? undefined : validateFrame(fields.inputFrame, `${prefix}.inputFrame`)
+  if (fields.inputThreads !== undefined) validateThreads(fields.inputThreads, `${prefix}.inputThreads`)
+  const pinLimit = enforcePinLimit ? inputFrame?.pinCount : undefined
+  requireField(validateSequences(fields.sequences, pinLimit), `${prefix}.sequences`)
   requireField(isNumberArray(fields.linesPerLayer), `${prefix}.linesPerLayer`)
   requireField(isNumberArray(fields.metersPerLayer), `${prefix}.metersPerLayer`)
   requireField(isFiniteNumber(fields.meanCoverage), `${prefix}.meanCoverage`)
@@ -159,7 +168,7 @@ const validateArchivedResults = (archived: unknown): Record<string, ArchivedResu
     requireField(isObject(entry) && typeof entry.archivedAt === 'string', prefix)
     const fields = entry as JsonObject
     const frame = validateFrame(fields.frame, `${prefix}.frame`)
-    const result = validateResult(fields.result, frame.pinCount, `${prefix}.result`)
+    const result = validateResult(fields.result, true, `${prefix}.result`)
     const threads = validateThreads(fields.threads, `${prefix}.threads`)
     const validated: ArchivedResult = { result, threads, frame, archivedAt: fields.archivedAt as string }
     if (fields.threadsMayDiffer === true) validated.threadsMayDiffer = true
@@ -208,7 +217,7 @@ export const parseProject = (json: string): Project => {
   const layerBudgetMeters = validateLayerBudgets(fields.layerBudgetMeters)
   const progressBySequencesHash = validateProgress(fields.progressBySequencesHash)
   const archivedResults = validateArchivedResults(fields.archivedResults)
-  const result = fields.result === undefined || fields.result === null ? undefined : validateResult(fields.result, frame.pinCount, 'result')
+  const result = fields.result === undefined || fields.result === null ? undefined : validateResult(fields.result, false, 'result')
   const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, progressBySequencesHash, archivedResults }
   if (result === undefined) delete project.result
   else project.result = result
@@ -222,13 +231,14 @@ const archiveCurrentResult = (project: Project, nextHash: string): Record<string
   const previous = project.result
   if (previous === undefined || previous.sequencesHash === nextHash) return project.archivedResults
   if (!hasSpinProgress(project.progressBySequencesHash[previous.sequencesHash])) return project.archivedResults
+  const hasSnapshot = previous.inputThreads !== undefined && previous.inputFrame !== undefined
   const archived: ArchivedResult = {
     result: previous,
-    threads: project.threads,
-    frame: project.frame,
+    threads: previous.inputThreads ?? project.threads,
+    frame: previous.inputFrame ?? project.frame,
     archivedAt: new Date().toISOString(),
   }
-  if (!isResultCurrent(project)) archived.threadsMayDiffer = true
+  if (!hasSnapshot && !isResultCurrent(project)) archived.threadsMayDiffer = true
   return { ...project.archivedResults, [previous.sequencesHash]: archived }
 }
 
@@ -243,6 +253,8 @@ export const withNewResult = (project: Project, result: SolveResult): Project =>
       meanCoverage: result.meanCoverage,
       sequencesHash,
       inputFingerprint: resultInputFingerprint(project),
+      inputThreads: project.threads,
+      inputFrame: project.frame,
     },
     progressBySequencesHash: { ...project.progressBySequencesHash },
     archivedResults: archiveCurrentResult(project, sequencesHash),

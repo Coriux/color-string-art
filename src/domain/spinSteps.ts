@@ -5,6 +5,8 @@ export type SpinStep =
   | { kind: 'colorStart'; layer: number; threadName: string; previousThreadName?: string; startPinLabel: number }
   | { kind: 'wrap'; layer: number; indexInLayer: number; totalInLayer: number; pinLabel: number; direction: WrapDirection }
 
+export const layerName = (threads: Thread[], layer: number): string => threads[layer]?.name ?? `Farbe ${layer + 1}`
+
 export const buildSpinSteps = (
   sequences: LayerSequence[],
   threads: Thread[],
@@ -16,7 +18,7 @@ export const buildSpinSteps = (
 
   sequences.forEach((sequence, layer) => {
     if (sequence.steps.length === 0) return
-    const threadName = threads[layer].name
+    const threadName = layerName(threads, layer)
     spinSteps.push({
       kind: 'colorStart',
       layer,

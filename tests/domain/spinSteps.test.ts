@@ -7,6 +7,17 @@ const defaultNumbering: PinNumbering = { pinZeroIndex: 0, direction: 'cw', first
 
 const thread = (name: string): Thread => ({ id: name.toLowerCase(), name, hex: '#000000' })
 
+describe('buildSpinSteps with missing threads', () => {
+  it('uses a placeholder name instead of throwing', () => {
+    const sequences: LayerSequence[] = [
+      { start: { pin: 1, direction: 'cw' }, steps: [{ pin: 3, direction: 'cw' }] },
+      { start: { pin: 2, direction: 'cw' }, steps: [{ pin: 4, direction: 'cw' }] },
+    ]
+    const steps = buildSpinSteps(sequences, [thread('Rot')], defaultNumbering, 288)
+    expect(steps[2]).toMatchObject({ kind: 'colorStart', threadName: 'Farbe 2', previousThreadName: 'Rot' })
+  })
+})
+
 describe('buildSpinSteps', () => {
   it('starts every non empty layer with a colorStart and wraps the steps', () => {
     const sequences: LayerSequence[] = [

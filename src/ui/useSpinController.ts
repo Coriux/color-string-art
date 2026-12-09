@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { buildSpinSteps } from '../domain/spinSteps.ts'
+import { buildSpinSteps, layerName } from '../domain/spinSteps.ts'
 import type { SpinStep } from '../domain/spinSteps.ts'
 import { fromProgress, initialSpinState, spinReducer, toProgress } from '../domain/spinReducer.ts'
 import type { SpinAction, SpinState } from '../domain/spinReducer.ts'
@@ -108,7 +108,7 @@ export function useSpinController(
         apply({ type: 'stepSpoken' })
         const lastStep = stepsRef.current.at(-1)
         if (lastStep !== undefined && stateRef.current!.position >= stepsRef.current.length) {
-          await speakerRef.current.speak(finishText(sourceRef.current.threads[lastStep.layer].name))
+          await speakerRef.current.speak(finishText(layerName(sourceRef.current.threads, lastStep.layer)))
           return
         }
         if (index < utterances.length - 1) {

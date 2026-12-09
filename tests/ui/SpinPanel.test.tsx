@@ -36,7 +36,11 @@ const buildProjectWithArchive = (threadsMayDiffer: boolean): Project => {
   const edited = threadsMayDiffer
     ? { ...withProgress, threads: [{ id: 'a', name: 'Rot', hex: '#aa0000' }] }
     : withProgress
-  return withNewResult(edited, solved(buildSequences(1)))
+  const next = withNewResult(edited, solved(buildSequences(1)))
+  if (!threadsMayDiffer) return next
+  const archived = next.archivedResults[firstHash]
+  const { inputThreads: _threads, inputFrame: _frame, ...legacyResult } = archived.result
+  return { ...next, archivedResults: { [firstHash]: { ...archived, result: legacyResult, threadsMayDiffer: true } } }
 }
 
 afterEach(cleanup)
@@ -71,5 +75,18 @@ describe('SpinPanel', () => {
     renderPanel({ ...project, result: undefined })
     expect(within(screen.getByLabelText('Folge:')).getAllByRole('option')).toHaveLength(1)
     expect(screen.getByText('Schritt 2 / 4')).toBeTruthy()
+  })
+
+  it('survives a broken archive with fewer threads than layers and keeps Aktuell usable', () => {
+    const project = buildProjectWithArchive(false)
+    const hash = hashSequences(buildSequences(0))
+    const archived = project.archivedResults[hash]
+    const twoLayers = [...buildSequences(0), ...buildSequences(5)]
+    const broken = { ...archived, threads: [], result: { ...archived.result, sequences: twoLayers } }
+    renderPanel({ ...project, archivedResults: { [hash]: broken } })
+    expect(screen.getByLabelText('Folge:')).toBeTruthy()
+    expect(screen.getByText(/Farbe 1/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Folge:'), { target: { value: hash } })
+    expect(screen.getByText(/Farbe 1\/2: Farbe 1/)).toBeTruthy()
   })
 })

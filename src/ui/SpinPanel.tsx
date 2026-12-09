@@ -1,9 +1,8 @@
-import { useState } from 'react'
-import { buildSpinSteps } from '../domain/spinSteps.ts'
+import { useMemo, useState } from 'react'
 import type { Project } from '../domain/project.ts'
+import type { LayerSequence } from '../engine/types.ts'
 import { SpinMode } from './SpinMode.tsx'
 import { archivedSpinSource, currentSpinSource } from './spinSource.ts'
-import type { SpinSource } from './spinSource.ts'
 
 interface SpinPanelProps {
   project: Project
@@ -13,24 +12,27 @@ interface SpinPanelProps {
 
 const currentValue = 'current'
 
-const totalSteps = (source: SpinSource): number =>
-  buildSpinSteps(source.result.sequences, source.threads, source.numbering, source.frame.pinCount).length
+const totalSteps = (sequences: LayerSequence[]): number =>
+  sequences.reduce((sum, sequence) => sum + (sequence.steps.length > 0 ? sequence.steps.length + 1 : 0), 0)
+
+const buildOptionLabels = (project: Project): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(project.archivedResults).map(([hash, archived]) => {
+      const archivedAt = new Date(archived.archivedAt).toLocaleDateString('de-DE')
+      const position = project.progressBySequencesHash[hash]?.position ?? 0
+      return [hash, `Archiviert vom ${archivedAt} (Schritt ${position}/${totalSteps(archived.result.sequences)})`]
+    }),
+  )
 
 export function SpinPanel({ project, getLatestProject, onProjectChange }: SpinPanelProps) {
   const currentSource = currentSpinSource(project)
+  const optionLabels = useMemo(() => buildOptionLabels(project), [project.archivedResults, project.progressBySequencesHash])
   const archivedHashes = Object.keys(project.archivedResults)
   const [selection, setSelection] = useState(currentSource ? currentValue : (archivedHashes[0] ?? currentValue))
   const source = selection === currentValue ? currentSource : archivedSpinSource(project, selection)
   const activeSource = source ?? currentSource ?? archivedSpinSource(project, archivedHashes[0])
   if (!activeSource) return null
   const activeHash = activeSource.result.sequencesHash
-
-  const optionLabel = (hash: string): string => {
-    const archivedSource = archivedSpinSource(project, hash)!
-    const archivedAt = new Date(project.archivedResults[hash].archivedAt).toLocaleDateString('de-DE')
-    const position = project.progressBySequencesHash[hash]?.position ?? 0
-    return `Archiviert vom ${archivedAt} (Schritt ${position}/${totalSteps(archivedSource)})`
-  }
 
   return (
     <>
@@ -47,7 +49,7 @@ export function SpinPanel({ project, getLatestProject, onProjectChange }: SpinPa
             {currentSource && <option value={currentValue}>Aktuell</option>}
             {archivedHashes.map((hash) => (
               <option key={hash} value={hash}>
-                {optionLabel(hash)}
+                {optionLabels[hash]}
               </option>
             ))}
           </select>

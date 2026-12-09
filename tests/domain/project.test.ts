@@ -3,6 +3,7 @@ import { defaultErrorMetric, type LayerSequence } from '../../src/engine/types.t
 import { defaultPinNumbering } from '../../src/domain/pinNumbering.ts'
 import { defaultThreadLibrary } from '../../src/domain/threadLibrary.ts'
 import type { SolveResult } from '../../src/engine/solver.ts'
+import { buildSpinSteps } from '../../src/domain/spinSteps.ts'
 import {
   hashSequences,
   isResultCurrent,
@@ -117,7 +118,7 @@ describe('parseProject validation', () => {
 
   it('rejects an out-of-range pin in a result', () => {
     const project = buildProject()
-    const badSequences = [{ start: { pin: 3, direction: 'cw' }, steps: [{ pin: 288, direction: 'cw' }] }]
+    const badSequences = [{ start: { pin: 3, direction: 'cw' }, steps: [{ pin: -1, direction: 'cw' }] }]
     expect(() => parseWith({ result: { ...project.result, sequences: badSequences } })).toThrow(
       'Ungültige Projektdatei: result.sequences fehlt oder ist ungültig.',
     )
@@ -138,6 +139,69 @@ describe('parseProject validation', () => {
     const project = buildProject()
     const archived = { result: { ...project.result, metersPerLayer: 'x' }, threads: project.threads, frame: project.frame, archivedAt: 'x' }
     expect(() => parseWith({ archivedResults: { abc: archived } })).toThrow(/archivedResults/)
+  })
+})
+
+describe('result input snapshots and stale results', () => {
+  const withProgress = (project: Project): Project => ({
+    ...project,
+    progressBySequencesHash: { [project.result!.sequencesHash]: { position: 1, bookmarks: [], blockSize: 1, tempoMs: 800 } },
+  })
+
+  it('stores the threads and frame of the solve in the result', () => {
+    const project = buildProject()
+    const next = withNewResult(project, buildSolveResult(sequencesB))
+    expect(next.result?.inputThreads).toEqual(project.threads)
+    expect(next.result?.inputFrame).toEqual(project.frame)
+  })
+
+  it('archives with the snapshot even when threads and frame changed afterwards', () => {
+    const solved = withNewResult(buildProject(), buildSolveResult(sequencesA))
+    const edited = withProgress({
+      ...solved,
+      threads: solved.threads.slice(0, 1),
+      frame: { ...solved.frame, pinCount: 100 },
+    })
+    const next = withNewResult(edited, buildSolveResult(sequencesB))
+    const archived = next.archivedResults[solved.result!.sequencesHash]
+    expect(archived.threads).toEqual(solved.threads)
+    expect(archived.frame).toEqual(solved.frame)
+    expect(archived.threadsMayDiffer).toBeUndefined()
+  })
+
+  it('round trips a stale result after the pin count was reduced', () => {
+    const solved = withNewResult(buildProject(), buildSolveResult(sequencesA))
+    const reduced = { ...solved, frame: { ...solved.frame, pinCount: 12 } }
+    expect(parseProject(serializeProject(reduced))).toEqual(reduced)
+  })
+
+  it('imports an archive with fewer current threads than layers', () => {
+    const base = buildProject()
+    const twoLayers: LayerSequence[] = [...sequencesA, ...sequencesB]
+    const legacyArchive = {
+      result: { ...base.result!, sequences: twoLayers, linesPerLayer: [2, 2], metersPerLayer: [1, 1] },
+      threads: base.threads.slice(0, 1),
+      frame: base.frame,
+      archivedAt: '2026-12-09T10:00:00.000Z',
+      threadsMayDiffer: true,
+    }
+    const parsed = parseProject(JSON.stringify({ ...base, archivedResults: { x: legacyArchive } }))
+    const archived = parsed.archivedResults.x
+    expect(() => buildSpinSteps(archived.result.sequences, archived.threads, parsed.numbering, archived.frame.pinCount)).not.toThrow()
+  })
+
+  it('rejects archive pins beyond the snapshot pin count and invalid snapshots', () => {
+    const solved = withNewResult(buildProject(), buildSolveResult(sequencesA))
+    const archive = (result: unknown) => ({ result, threads: solved.threads, frame: solved.frame, archivedAt: 'x' })
+    const outOfRange = { ...solved.result, inputFrame: { ...solved.frame, pinCount: 5 } }
+    expect(() => parseProject(JSON.stringify({ ...solved, archivedResults: { x: archive(outOfRange) } }))).toThrow(/archivedResults/)
+    expect(() => parseProject(JSON.stringify({ ...solved, result: { ...solved.result, inputThreads: 'x' } }))).toThrow(/result\.inputThreads/)
+  })
+
+  it('still rejects negative or fractional pins in the top-level result', () => {
+    const solved = withNewResult(buildProject(), buildSolveResult(sequencesA))
+    const bad = [{ start: { pin: -1, direction: 'cw' }, steps: [] }]
+    expect(() => parseProject(JSON.stringify({ ...solved, result: { ...solved.result, sequences: bad } }))).toThrow(/result\.sequences/)
   })
 })
 
@@ -209,8 +273,10 @@ describe('withNewResult', () => {
   })
 
   it('marks an archived result whose threads were edited afterwards', () => {
-    const base = withNewResult({ ...buildProject(), result: undefined }, buildSolveResult(sequencesA))
-    const hash = base.result!.sequencesHash
+    const solved = withNewResult({ ...buildProject(), result: undefined }, buildSolveResult(sequencesA))
+    const { inputThreads: _threads, inputFrame: _frame, ...legacyResult } = solved.result!
+    const base = { ...solved, result: legacyResult }
+    const hash = base.result.sequencesHash
     const edited = {
       ...base,
       threads: base.threads.map((thread, index) => (index === 0 ? { ...thread, hex: '#123456' } : thread)),

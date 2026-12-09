@@ -4,7 +4,7 @@ import { renderPreview } from '../engine/preview.ts'
 import type { LayerSequence } from '../engine/types.ts'
 import { pinLabel } from '../domain/pinNumbering.ts'
 import type { Project } from '../domain/project.ts'
-import { announce } from '../domain/spinSteps.ts'
+import { announce, layerName } from '../domain/spinSteps.ts'
 import type { SpinStep } from '../domain/spinSteps.ts'
 import { createSpeaker } from '../platform/speaker.ts'
 import { keepScreenAwake } from '../platform/wakeLock.ts'
@@ -19,6 +19,7 @@ interface SpinModeProps {
   onProjectChange: (changes: Partial<Project>) => void
 }
 
+const missingThreadHex = '#888888'
 const previewResolution = 400
 const labelMarkerInterval = 20
 const presetBlockSizes = [1, 5, 10]
@@ -107,7 +108,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
       if (!canvas || !context) return
       const pixels = renderPreview(
         strungSoFar(sequences, steps, state.position),
-        threads.map((thread) => hexToLinearRgb(thread.hex)),
+        sequences.map((_, layer) => hexToLinearRgb(threads[layer]?.hex ?? missingThreadHex)),
         hexToLinearRgb(project.background),
         frame,
         previewResolution,
@@ -139,8 +140,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
   const shownStep: SpinStep | undefined = state.position > 0 ? steps[state.position - 1] : steps[0]
   const isFinished = state.position >= steps.length
   const layerRank = shownStep ? nonEmptyLayers.findIndex(({ layer }) => layer === shownStep.layer) + 1 : 0
-  const shownThread = shownStep ? threads[shownStep.layer] : undefined
-  const stepProgress =
+    const stepProgress =
     shownStep?.kind === 'wrap' ? `${shownStep.indexInLayer} / ${shownStep.totalInLayer}` : `0 / ${sequences[shownStep?.layer ?? 0]?.steps.length ?? 0}`
   const showWarning = !speaker.available || !speaker.germanVoice
 
@@ -164,7 +164,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
       )}
       <header className="spin-header">
         <h2>
-          Farbe {layerRank}/{nonEmptyLayers.length}: {shownThread?.name ?? ''}
+          Farbe {layerRank}/{nonEmptyLayers.length}: {shownStep ? layerName(threads, shownStep.layer) : ''}
         </h2>
         <p>Schritt {stepProgress}</p>
       </header>
