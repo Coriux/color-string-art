@@ -4,3 +4,8 @@ dist/
 fixture-out/
 *.local
 .DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea
+dist-ssr
+*.log
