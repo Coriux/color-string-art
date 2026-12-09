@@ -2,7 +2,7 @@ export type Rgb = readonly [number, number, number]
 
 export type ErrorMetric = 'linearRgb' | 'oklab'
 
-export const defaultErrorMetric: ErrorMetric = 'oklab'
+export const defaultErrorMetric: ErrorMetric = 'linearRgb'
 
 export type WrapDirection = 'cw' | 'ccw'
 
