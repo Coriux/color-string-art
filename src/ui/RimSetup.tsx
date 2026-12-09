@@ -63,7 +63,9 @@ export function RimSetup({ frame, numbering, onFrameChange, onNumberingChange }:
     const candidate = { ...frame, [spec.field]: value }
     const problem = validateFrame(candidate)
     setErrorMessage(problem)
-    if (problem === null) onFrameChange(candidate)
+    if (problem !== null) return
+    onFrameChange(candidate)
+    if (candidate.pinCount <= numbering.pinZeroIndex) onNumberingChange({ ...numbering, pinZeroIndex: 0 })
   }
 
   const handleFieldBlur = (spec: FieldSpec) => {

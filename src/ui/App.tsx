@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { circleWeights } from '../domain/imageInput.ts'
 import type { CropSquare } from '../domain/imageInput.ts'
-import { parseProject } from '../domain/project.ts'
+import { isResultCurrent, parseProject } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
 import type { Thread } from '../engine/types.ts'
 import { storage } from '../platform/storage.ts'
@@ -13,7 +13,7 @@ import { MaskBrush } from './MaskBrush.tsx'
 import { PaletteStep } from './PaletteStep.tsx'
 import { RimSetup } from './RimSetup.tsx'
 import { StartScreen } from './StartScreen.tsx'
-import { computeTarget, createProject, downloadProject, fileNameWithoutExtension, loadProjectData } from './projectFile.ts'
+import { computeTarget, createProject, defaultFrame, downloadProject, fileNameWithoutExtension, loadProjectData } from './projectFile.ts'
 import type { LoadedProjectData } from './projectFile.ts'
 import { encodeWeightsPng } from './weightsPng.ts'
 import './App.css'
@@ -59,13 +59,12 @@ export default function App() {
     const size = Math.min(payload.width, payload.height)
     const crop = { left: (payload.width - size) / 2, top: (payload.height - size) / 2, size }
     cropRef.current = crop
-    const frameResolution = 400
-    const weights = circleWeights(frameResolution)
+    const weights = circleWeights(defaultFrame.simResolution)
     const project = createProject(
       fileNameWithoutExtension(payload.fileName),
       payload.sourceImageDataUrl,
       crop,
-      encodeWeightsPng(weights, frameResolution),
+      encodeWeightsPng(weights, defaultFrame.simResolution),
     )
     const image = { width: payload.width, height: payload.height, rgba: payload.rgba }
     setOpen({
@@ -100,8 +99,15 @@ export default function App() {
     setOpen({ project, data: { ...current.data, weights } })
   }
 
-  const handleThreadsChange = (threads: Thread[]) =>
-    open && commitProject({ ...open.project, threads }, false)
+  const handleThreadsChange = (threads: Thread[]) => {
+    if (!open) return
+    const { project } = open
+    const layerBudgetMeters = threads.map((thread) => {
+      const previousIndex = project.threads.findIndex((entry) => entry.id === thread.id)
+      return previousIndex < 0 ? undefined : project.layerBudgetMeters[previousIndex]
+    })
+    commitProject({ ...project, threads, layerBudgetMeters }, false)
+  }
 
   const handleOpenProject = async (id: string) => {
     setMessage(null)
@@ -161,7 +167,7 @@ export default function App() {
     if (id === 'image') return true
     if (!hasImage) return false
     if (id === 'compute') return project.threads.length > 0
-    if (id === 'spin') return project.result !== undefined
+    if (id === 'spin') return isResultCurrent(project)
     return true
   }
 

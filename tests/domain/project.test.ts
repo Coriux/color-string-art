@@ -5,6 +5,7 @@ import { defaultThreadLibrary } from '../../src/domain/threadLibrary.ts'
 import type { SolveResult } from '../../src/engine/solver.ts'
 import {
   hashSequences,
+  isResultCurrent,
   parseProject,
   serializeProject,
   withNewResult,
@@ -120,5 +121,43 @@ describe('withNewResult', () => {
   it('does not persist stoppedBecause', () => {
     const next = withNewResult(buildProject(), buildSolveResult(sequencesB))
     expect(next.result).not.toHaveProperty('stoppedBecause')
+  })
+})
+
+describe('isResultCurrent', () => {
+  const current = () => withNewResult(buildProject(), buildSolveResult(sequencesB))
+
+  it('is current when nothing changed and survives a parse round trip', () => {
+    const project = current()
+    expect(isResultCurrent(project)).toBe(true)
+    expect(isResultCurrent(parseProject(serializeProject(project)))).toBe(true)
+  })
+
+  it('is not current without a result or without a fingerprint', () => {
+    expect(isResultCurrent({ ...buildProject(), result: undefined })).toBe(false)
+    const { inputFingerprint: _dropped, ...legacyResult } = current().result!
+    expect(isResultCurrent({ ...current(), result: legacyResult })).toBe(false)
+  })
+
+  it('is not current after reordering threads', () => {
+    const project = current()
+    expect(isResultCurrent({ ...project, threads: project.threads.slice().reverse() })).toBe(false)
+  })
+
+  it('is not current after recoloring a thread', () => {
+    const project = current()
+    const threads = project.threads.map((thread, index) => (index === 0 ? { ...thread, hex: '#123456' } : thread))
+    expect(isResultCurrent({ ...project, threads })).toBe(false)
+  })
+
+  it('is not current after a frame or background change', () => {
+    const project = current()
+    expect(isResultCurrent({ ...project, frame: { ...project.frame, pinCount: project.frame.pinCount + 1 } })).toBe(false)
+    expect(isResultCurrent({ ...project, background: '#FFFFFF' })).toBe(false)
+  })
+
+  it('stays current after a numbering change', () => {
+    const project = current()
+    expect(isResultCurrent({ ...project, numbering: { ...project.numbering, pinZeroIndex: 5 } })).toBe(true)
   })
 })

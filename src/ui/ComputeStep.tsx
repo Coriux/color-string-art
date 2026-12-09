@@ -3,7 +3,7 @@ import { hexToLinearRgb } from '../engine/color.ts'
 import { renderPreview } from '../engine/preview.ts'
 import type { SolveProgress, SolveResult } from '../engine/solver.ts'
 import type { ErrorMetric, FrameConfig, LayerSequence } from '../engine/types.ts'
-import { withNewResult } from '../domain/project.ts'
+import { isResultCurrent, withNewResult } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
 import { SolveCancelledError, startSolve } from '../worker/solverClient.ts'
 
@@ -78,10 +78,11 @@ export function ComputeStep({ project, target, weights, onProjectChange }: Compu
   )
 
   const result = project.result
+  const resultIsCurrent = isResultCurrent(project)
 
   useEffect(() => {
-    if (result && !isRunning) drawPreview(resultCanvasRef.current, result.sequences, project, resultPreviewResolution)
-  }, [result, isRunning, project.threads, project.background, project.frame])
+    if (result && resultIsCurrent && !isRunning) drawPreview(resultCanvasRef.current, result.sequences, project, resultPreviewResolution)
+  }, [result, resultIsCurrent, isRunning, project.threads, project.background, project.frame])
 
   const scheduleLiveDraw = (next: SolveProgress) => {
     pendingProgressRef.current = next
@@ -201,10 +202,10 @@ export function ComputeStep({ project, target, weights, onProjectChange }: Compu
           <canvas ref={liveCanvasRef} className="preview-canvas" />
         </div>
       )}
-      {result && !isRunning && result.linesPerLayer.length !== project.threads.length && (
-        <p role="alert">Die Farben wurden seit der letzten Berechnung geändert. Bitte neu berechnen.</p>
+      {result && !isRunning && !resultIsCurrent && (
+        <p role="alert">Farben, Hintergrund oder Felge geändert – bitte neu berechnen.</p>
       )}
-      {result && !isRunning && result.linesPerLayer.length === project.threads.length && (
+      {result && !isRunning && resultIsCurrent && (
         <div>
           <canvas ref={resultCanvasRef} className="preview-canvas" />
           <table className="result-table">

@@ -30,6 +30,7 @@ export interface Project {
     metersPerLayer: number[]
     meanCoverage: number
     sequencesHash: string
+    inputFingerprint?: string
   }
   progressBySequencesHash: Record<string, SpinProgress>
 }
@@ -38,8 +39,7 @@ const supportedSchemaVersion = 1
 const fnvOffsetBasis = 0x811c9dc5
 const fnvPrime = 0x01000193
 
-export const hashSequences = (sequences: LayerSequence[]): string => {
-  const text = JSON.stringify(sequences)
+const fnv1a = (text: string): string => {
   let hash = fnvOffsetBasis
   for (let index = 0; index < text.length; index++) {
     hash ^= text.charCodeAt(index)
@@ -47,6 +47,20 @@ export const hashSequences = (sequences: LayerSequence[]): string => {
   }
   return hash.toString(16).padStart(8, '0')
 }
+
+export const hashSequences = (sequences: LayerSequence[]): string => fnv1a(JSON.stringify(sequences))
+
+export const resultInputFingerprint = (project: Project): string =>
+  fnv1a(
+    JSON.stringify({
+      threads: project.threads.map(({ id, hex }) => ({ id, hex })),
+      background: project.background,
+      frame: project.frame,
+    }),
+  )
+
+export const isResultCurrent = (project: Project): boolean =>
+  project.result !== undefined && project.result.inputFingerprint === resultInputFingerprint(project)
 
 export const serializeProject = (project: Project): string => JSON.stringify(project)
 
@@ -81,6 +95,7 @@ export const withNewResult = (project: Project, result: SolveResult): Project =>
     metersPerLayer: result.metersPerLayer,
     meanCoverage: result.meanCoverage,
     sequencesHash: hashSequences(result.sequences),
+    inputFingerprint: resultInputFingerprint(project),
   },
   progressBySequencesHash: { ...project.progressBySequencesHash },
 })

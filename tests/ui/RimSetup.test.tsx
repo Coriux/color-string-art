@@ -43,4 +43,21 @@ describe('RimSetup', () => {
     expect(screen.getByTestId('pin-label-10').textContent).toBe('0')
     expect(screen.getByTestId('pin-label-20').textContent).toBe('10')
   })
+
+  it('resets the pin zero index when the pin count shrinks below it', () => {
+    const onFrameChange = vi.fn()
+    const onNumberingChange = vi.fn()
+    const numbering = { ...defaultPinNumbering, pinZeroIndex: 200 }
+    render(
+      <RimSetup
+        frame={frame}
+        numbering={numbering}
+        onFrameChange={onFrameChange}
+        onNumberingChange={onNumberingChange}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Pins'), { target: { value: '100' } })
+    expect(onFrameChange).toHaveBeenCalledWith({ ...frame, pinCount: 100 })
+    expect(onNumberingChange).toHaveBeenCalledWith({ ...numbering, pinZeroIndex: 0 })
+  })
 })
