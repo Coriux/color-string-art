@@ -97,9 +97,14 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
 
   useEffect(() => {
     const display = displayCanvasRef.current
-    if (!display || !image || !crop) return
+    if (!display || !image) return
     display.width = image.width
     display.height = image.height
+  }, [image])
+
+  useEffect(() => {
+    const display = displayCanvasRef.current
+    if (!display || !image || !crop) return
     const context = display.getContext('2d')
     if (!context) return
     context.drawImage(image.canvas, 0, 0)
@@ -146,8 +151,8 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
     const scale = image.width / bounds.width
     updateCrop({
       size: drag.crop.size,
-      left: drag.crop.left - (event.clientX - drag.pointerX) * scale,
-      top: drag.crop.top - (event.clientY - drag.pointerY) * scale,
+      left: drag.crop.left + (event.clientX - drag.pointerX) * scale,
+      top: drag.crop.top + (event.clientY - drag.pointerY) * scale,
     })
   }
 
@@ -197,7 +202,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
             />
           </label>
           <p style={{ margin: 0, fontSize: 14 }}>
-            Ausschnitt verschieben: Bild ziehen. Zoomen: Regler oder Mausrad.
+            Kreis ziehen, Mausrad oder Regler zoomt.
           </p>
         </>
       )}

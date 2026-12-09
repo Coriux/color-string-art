@@ -73,19 +73,22 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
   const [toolValue, setToolValue] = useState(4)
   const [brushRadius, setBrushRadius] = useState(Math.max(2, Math.round(resolution / 20)))
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const weightsRef = useRef<Float32Array>(initialWeights ?? circleWeights(resolution))
-  const baseRef = useRef<Uint8ClampedArray>(buildBaseImage(target, resolution))
+  const weightsRef = useRef<Float32Array | null>(null)
+  const baseRef = useRef<Uint8ClampedArray | null>(null)
+  weightsRef.current ??= initialWeights ? initialWeights.slice() : circleWeights(resolution)
+  baseRef.current ??= buildBaseImage(target, resolution)
   const lastPointRef = useRef<{ x: number; y: number } | null>(null)
 
   const redraw = useCallback(() => {
     const context = canvasRef.current?.getContext('2d')
     if (!context) return
+    if (!baseRef.current || !weightsRef.current) return
     context.putImageData(renderWithOverlay(baseRef.current, weightsRef.current), 0, 0)
   }, [])
 
   useEffect(() => {
     baseRef.current = buildBaseImage(target, resolution)
-    weightsRef.current = initialWeights ?? circleWeights(resolution)
+    weightsRef.current = initialWeights ? initialWeights.slice() : circleWeights(resolution)
     redraw()
   }, [target, resolution, initialWeights, redraw])
 
@@ -98,13 +101,15 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
   }
 
   const paintTo = (point: { x: number; y: number }) => {
+    const weights = weightsRef.current
+    if (!weights) return
     const previous = lastPointRef.current ?? point
     const distance = Math.hypot(point.x - previous.x, point.y - previous.y)
     const steps = Math.max(1, Math.ceil(distance / Math.max(1, brushRadius / 2)))
     for (let step = 1; step <= steps; step++) {
       const share = step / steps
       applyBrush(
-        weightsRef.current,
+        weights,
         resolution,
         previous.x + (point.x - previous.x) * share,
         previous.y + (point.y - previous.y) * share,
@@ -117,6 +122,7 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
   }
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
     lastPointRef.current = null
     paintTo(toImagePoint(event))
@@ -130,7 +136,7 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
   const handlePointerEnd = () => {
     if (!lastPointRef.current) return
     lastPointRef.current = null
-    onWeightsChange(weightsRef.current.slice())
+    if (weightsRef.current) onWeightsChange(weightsRef.current.slice())
   }
 
   const handleReset = () => {
