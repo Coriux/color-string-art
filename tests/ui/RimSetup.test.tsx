@@ -18,17 +18,16 @@ afterEach(cleanup)
 
 describe('RimSetup', () => {
   it('sets the pin zero index when a pin dot is clicked', () => {
-    const onNumberingChange = vi.fn()
+    const onChange = vi.fn()
     render(
       <RimSetup
         frame={frame}
         numbering={defaultPinNumbering}
-        onFrameChange={vi.fn()}
-        onNumberingChange={onNumberingChange}
+        onChange={onChange}
       />,
     )
     fireEvent.click(screen.getByTestId('pin-10'))
-    expect(onNumberingChange).toHaveBeenCalledWith({ ...defaultPinNumbering, pinZeroIndex: 10 })
+    expect(onChange).toHaveBeenCalledWith({ frame, numbering: { ...defaultPinNumbering, pinZeroIndex: 10 } })
   })
 
   it('labels every tenth displayed number relative to the pin zero index', () => {
@@ -36,8 +35,7 @@ describe('RimSetup', () => {
       <RimSetup
         frame={frame}
         numbering={{ ...defaultPinNumbering, pinZeroIndex: 10 }}
-        onFrameChange={vi.fn()}
-        onNumberingChange={vi.fn()}
+        onChange={vi.fn()}
       />,
     )
     expect(screen.getByTestId('pin-label-10').textContent).toBe('0')
@@ -45,19 +43,20 @@ describe('RimSetup', () => {
   })
 
   it('resets the pin zero index when the pin count shrinks below it', () => {
-    const onFrameChange = vi.fn()
-    const onNumberingChange = vi.fn()
+    const onChange = vi.fn()
     const numbering = { ...defaultPinNumbering, pinZeroIndex: 200 }
     render(
       <RimSetup
         frame={frame}
         numbering={numbering}
-        onFrameChange={onFrameChange}
-        onNumberingChange={onNumberingChange}
+        onChange={onChange}
       />,
     )
     fireEvent.change(screen.getByLabelText('Pins'), { target: { value: '100' } })
-    expect(onFrameChange).toHaveBeenCalledWith({ ...frame, pinCount: 100 })
-    expect(onNumberingChange).toHaveBeenCalledWith({ ...numbering, pinZeroIndex: 0 })
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith({
+      frame: { ...frame, pinCount: 100 },
+      numbering: { ...numbering, pinZeroIndex: 0 },
+    })
   })
 })

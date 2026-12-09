@@ -50,7 +50,11 @@ export default function App() {
     refreshProjects()
   }, [refreshProjects])
 
-  const commitProject = useCallback((project: Project, persist: boolean) => {
+  const commitProject = useCallback((changes: Partial<Project>, persist: boolean) => {
+    const base = openRef.current?.project
+    if (!base) return
+    const project = { ...base, ...changes }
+    openRef.current = { ...openRef.current!, project }
     setOpen((current) => (current ? { ...current, project } : current))
     if (persist) storage.saveProject(project)
   }, [])
@@ -106,7 +110,7 @@ export default function App() {
       const previousIndex = project.threads.findIndex((entry) => entry.id === thread.id)
       return previousIndex < 0 ? undefined : project.layerBudgetMeters[previousIndex]
     })
-    commitProject({ ...project, threads, layerBudgetMeters }, false)
+    commitProject({ threads, layerBudgetMeters }, false)
   }
 
   const handleOpenProject = async (id: string) => {
@@ -180,7 +184,7 @@ export default function App() {
             type="text"
             aria-label="Projektname"
             value={project.name}
-            onChange={(event) => commitProject({ ...project, name: event.target.value }, false)}
+            onChange={(event) => commitProject({ name: event.target.value }, false)}
           />
         )}
         <button type="button" onClick={handleBackToList}>
@@ -224,7 +228,7 @@ export default function App() {
           resolution={project.frame.simResolution}
           background={project.background}
           threads={project.threads}
-          onBackgroundChange={(background) => commitProject({ ...project, background }, false)}
+          onBackgroundChange={(background) => commitProject({ background }, false)}
           onThreadsChange={handleThreadsChange}
         />
       )}
@@ -232,8 +236,7 @@ export default function App() {
         <RimSetup
           frame={project.frame}
           numbering={project.numbering}
-          onFrameChange={(frame) => commitProject({ ...project, frame }, false)}
-          onNumberingChange={(numbering) => commitProject({ ...project, numbering }, false)}
+          onChange={(change) => commitProject(change, false)}
         />
       )}
       {hasImage && step === 'compute' && (

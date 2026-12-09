@@ -6,8 +6,12 @@ import type { PinNumbering } from '../domain/pinNumbering.ts'
 interface RimSetupProps {
   frame: FrameConfig
   numbering: PinNumbering
-  onFrameChange: (frame: FrameConfig) => void
-  onNumberingChange: (numbering: PinNumbering) => void
+  onChange: (change: RimChange) => void
+}
+
+export interface RimChange {
+  frame: FrameConfig
+  numbering: PinNumbering
 }
 
 type FrameField = 'hoopDiameterMm' | 'pinCount' | 'nailDiameterMm' | 'threadDiameterMm' | 'minPinGap'
@@ -49,7 +53,7 @@ export const validateFrame = (frame: FrameConfig): string | null => {
 
 const pinAngle = (index: number, pinCount: number) => -Math.PI / 2 + (2 * Math.PI * index) / pinCount
 
-export function RimSetup({ frame, numbering, onFrameChange, onNumberingChange }: RimSetupProps) {
+export function RimSetup({ frame, numbering, onChange }: RimSetupProps) {
   const [drafts, setDrafts] = useState<Partial<Record<FrameField, string>>>({})
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -64,8 +68,9 @@ export function RimSetup({ frame, numbering, onFrameChange, onNumberingChange }:
     const problem = validateFrame(candidate)
     setErrorMessage(problem)
     if (problem !== null) return
-    onFrameChange(candidate)
-    if (candidate.pinCount <= numbering.pinZeroIndex) onNumberingChange({ ...numbering, pinZeroIndex: 0 })
+    const clampedNumbering =
+      candidate.pinCount <= numbering.pinZeroIndex ? { ...numbering, pinZeroIndex: 0 } : numbering
+    onChange({ frame: candidate, numbering: clampedNumbering })
   }
 
   const handleFieldBlur = (spec: FieldSpec) => {
@@ -100,14 +105,14 @@ export function RimSetup({ frame, numbering, onFrameChange, onNumberingChange }:
         <button
           type="button"
           onClick={() =>
-            onNumberingChange({ ...numbering, direction: numbering.direction === 'cw' ? 'ccw' : 'cw' })
+            onChange({ frame, numbering: { ...numbering, direction: numbering.direction === 'cw' ? 'ccw' : 'cw' } })
           }
         >
           Richtung: {numbering.direction === 'cw' ? 'Uhrzeigersinn' : 'gegen den Uhrzeigersinn'}
         </button>
         <button
           type="button"
-          onClick={() => onNumberingChange({ ...numbering, firstLabel: numbering.firstLabel === 0 ? 1 : 0 })}
+          onClick={() => onChange({ frame, numbering: { ...numbering, firstLabel: numbering.firstLabel === 0 ? 1 : 0 } })}
         >
           Start bei {numbering.firstLabel}
         </button>
@@ -129,7 +134,7 @@ export function RimSetup({ frame, numbering, onFrameChange, onNumberingChange }:
                 r={isStart ? 0.025 : 0.0105}
                 fill={isStart ? '#d6336c' : '#333'}
                 style={{ cursor: 'pointer' }}
-                onClick={() => onNumberingChange({ ...numbering, pinZeroIndex: index })}
+                onClick={() => onChange({ frame, numbering: { ...numbering, pinZeroIndex: index } })}
               />
               {showLabel && (
                 <text
