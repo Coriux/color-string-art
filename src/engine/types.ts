@@ -20,3 +20,10 @@ export interface LayerSequence {
   start: StringStep
   steps: StringStep[]
 }
+
+export interface Thread {
+  id: string
+  name: string
+  hex: string
+  vendorCode?: string
+}
