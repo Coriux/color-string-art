@@ -17,6 +17,10 @@ npm run dev
 
 [docs/superpowers/specs/2026-12-09-color-string-art-design.md](docs/superpowers/specs/2026-12-09-color-string-art-design.md)
 
+## Bildnachweis
+
+`tests/fixtures/clownfish.jpg`: „Common clownfish.jpg“ von Wikimedia Commons, gemeinfrei (Public Domain). Quelle: https://commons.wikimedia.org/wiki/File:Common_clownfish.jpg
+
 ## Lizenz
 
 MIT, siehe [LICENSE](LICENSE).
