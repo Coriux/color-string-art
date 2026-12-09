@@ -9,11 +9,13 @@ import type { SpinStep } from '../domain/spinSteps.ts'
 import { createSpeaker } from '../platform/speaker.ts'
 import { keepScreenAwake } from '../platform/wakeLock.ts'
 import { downloadProject } from './projectFile.ts'
+import type { SpinSource } from './spinSource.ts'
 import { useSpinController } from './useSpinController.ts'
 
 interface SpinModeProps {
   project: Project
-  getLatestProject: () => Project
+  source: SpinSource
+  getLatestProject: () => Project | undefined
   onProjectChange: (changes: Partial<Project>) => void
 }
 
@@ -24,8 +26,13 @@ const freeBlockSizeValue = 'free'
 
 const directionText = { cw: '↻ im Uhrzeigersinn', ccw: '↺ gegen den Uhrzeigersinn' }
 
-const isTypingTarget = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)
+const textEntryInputTypes = ['text', 'number', 'search', 'email', 'url', 'tel', 'password']
+
+const isTypingTarget = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false
+  if (target instanceof HTMLTextAreaElement || target.isContentEditable) return true
+  return target instanceof HTMLInputElement && textEntryInputTypes.includes(target.type)
+}
 
 const strungSoFar = (sequences: LayerSequence[], steps: SpinStep[], position: number): LayerSequence[] => {
   const completedWraps = sequences.map(() => 0)
@@ -35,14 +42,15 @@ const strungSoFar = (sequences: LayerSequence[], steps: SpinStep[], position: nu
   return sequences.map((sequence, layer) => ({ start: sequence.start, steps: sequence.steps.slice(0, completedWraps[layer]) }))
 }
 
-export function SpinMode({ project, getLatestProject, onProjectChange }: SpinModeProps) {
+export function SpinMode({ project, source, getLatestProject, onProjectChange }: SpinModeProps) {
+  const { threads, frame, numbering } = source
   const speaker = useMemo(() => createSpeaker(), [])
-  const { state, steps, dispatch } = useSpinController(project, getLatestProject, onProjectChange, speaker)
+  const { state, steps, dispatch } = useSpinController(source, getLatestProject, onProjectChange, speaker)
   const [, setVoicesVersion] = useState(0)
   const [isFreeBlockSize, setIsFreeBlockSize] = useState(!presetBlockSizes.includes(state.blockSize))
   const [blockSizeDraft, setBlockSizeDraft] = useState(String(state.blockSize))
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const sequences = project.result?.sequences ?? []
+  const sequences = source.result.sequences
 
   useEffect(() => {
     let release: (() => void) | undefined
@@ -99,9 +107,9 @@ export function SpinMode({ project, getLatestProject, onProjectChange }: SpinMod
       if (!canvas || !context) return
       const pixels = renderPreview(
         strungSoFar(sequences, steps, state.position),
-        project.threads.map((thread) => hexToLinearRgb(thread.hex)),
+        threads.map((thread) => hexToLinearRgb(thread.hex)),
         hexToLinearRgb(project.background),
-        project.frame,
+        frame,
         previewResolution,
       )
       canvas.width = previewResolution
@@ -112,10 +120,10 @@ export function SpinMode({ project, getLatestProject, onProjectChange }: SpinMod
       context.textAlign = 'center'
       context.textBaseline = 'middle'
       const markerRadius = previewResolution / 2 - 12
-      for (let pin = 0; pin < project.frame.pinCount; pin++) {
-        const label = pinLabel(pin, project.numbering, project.frame.pinCount)
+      for (let pin = 0; pin < frame.pinCount; pin++) {
+        const label = pinLabel(pin, numbering, frame.pinCount)
         if (label % labelMarkerInterval !== 0) continue
-        const angle = -Math.PI / 2 + (2 * Math.PI * pin) / project.frame.pinCount
+        const angle = -Math.PI / 2 + (2 * Math.PI * pin) / frame.pinCount
         context.fillText(
           String(label),
           previewResolution / 2 + markerRadius * Math.cos(angle),
@@ -124,14 +132,14 @@ export function SpinMode({ project, getLatestProject, onProjectChange }: SpinMod
       }
     })
     return () => cancelAnimationFrame(frameHandle)
-  }, [sequences, steps, state.position, project.threads, project.background, project.frame, project.numbering])
+  }, [sequences, steps, state.position, threads, project.background, frame, numbering])
 
   const nonEmptyLayers = sequences.map((sequence, layer) => ({ sequence, layer })).filter(({ sequence }) => sequence.steps.length > 0)
   const upcomingStep: SpinStep | undefined = steps[state.position]
   const shownStep: SpinStep | undefined = state.position > 0 ? steps[state.position - 1] : steps[0]
   const isFinished = state.position >= steps.length
   const layerRank = shownStep ? nonEmptyLayers.findIndex(({ layer }) => layer === shownStep.layer) + 1 : 0
-  const shownThread = shownStep ? project.threads[shownStep.layer] : undefined
+  const shownThread = shownStep ? threads[shownStep.layer] : undefined
   const stepProgress =
     shownStep?.kind === 'wrap' ? `${shownStep.indexInLayer} / ${shownStep.totalInLayer}` : `0 / ${sequences[shownStep?.layer ?? 0]?.steps.length ?? 0}`
   const showWarning = !speaker.available || !speaker.germanVoice
@@ -177,12 +185,11 @@ export function SpinMode({ project, getLatestProject, onProjectChange }: SpinMod
         onClick={() => dispatch({ type: 'next' })}
         style={{ cursor: 'pointer', textAlign: 'center', padding: '2rem' }}
       >
-        {isFinished && state.position > 0 ? (
-          <p style={{ fontSize: '3rem' }}>Fertig</p>
-        ) : shownStep ? (
+        {shownStep ? (
           <>
             <p style={{ fontSize: '8rem', margin: 0 }}>{shownStep.kind === 'wrap' ? shownStep.pinLabel : shownStep.startPinLabel}</p>
             <p style={{ fontSize: '2rem', margin: 0 }}>{shownStep.kind === 'wrap' ? directionText[shownStep.direction] : 'Startpin'}</p>
+            {isFinished && state.position > 0 && <p style={{ fontSize: '2rem', margin: 0 }}>Fertig – alle Farben gespannt.</p>}
           </>
         ) : null}
       </div>
@@ -203,7 +210,10 @@ export function SpinMode({ project, getLatestProject, onProjectChange }: SpinMod
           Blockgröße
           <select
             value={isFreeBlockSize ? freeBlockSizeValue : String(state.blockSize)}
-            onChange={(event) => changeBlockSizeSelection(event.target.value)}
+            onChange={(event) => {
+              changeBlockSizeSelection(event.target.value)
+              event.target.blur()
+            }}
           >
             {presetBlockSizes.map((size) => (
               <option key={size} value={size}>
@@ -224,6 +234,9 @@ export function SpinMode({ project, getLatestProject, onProjectChange }: SpinMod
               const size = Number(event.target.value)
               if (event.target.value.trim() !== '' && Number.isInteger(size) && size >= 1) dispatch({ type: 'setBlockSize', size })
             }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur()
+            }}
           />
         )}
         <label>
@@ -234,7 +247,10 @@ export function SpinMode({ project, getLatestProject, onProjectChange }: SpinMod
             max={3}
             step={0.1}
             value={state.tempoMs / 1000}
-            onChange={(event) => dispatch({ type: 'setTempo', ms: Math.round(Number(event.target.value) * 1000) })}
+            onChange={(event) => {
+              dispatch({ type: 'setTempo', ms: Math.round(Number(event.target.value) * 1000) })
+              event.target.blur()
+            }}
           />
         </label>
       </div>

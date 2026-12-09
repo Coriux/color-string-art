@@ -4,6 +4,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { useSpinController } from '../../src/ui/useSpinController.ts'
 import { createProject } from '../../src/ui/projectFile.ts'
 import type { Project } from '../../src/domain/project.ts'
+import type { SpinSource } from '../../src/ui/spinSource.ts'
 import type { Speaker } from '../../src/platform/speaker.ts'
 
 const sequencesHash = 'hash-1'
@@ -23,6 +24,15 @@ const buildProject = (): Project => ({
     meanCoverage: 0.5,
     sequencesHash,
   },
+})
+
+const buildSource = (project: Project): SpinSource => ({
+  projectId: project.id,
+  result: project.result!,
+  threads: project.threads,
+  frame: project.frame,
+  numbering: project.numbering,
+  threadsMayDiffer: false,
 })
 
 interface PendingSpeech {
@@ -52,7 +62,7 @@ afterEach(() => {
 
 const setUpBlock = async (blockSize: number, speaker: Speaker, onProjectChange = vi.fn()) => {
   const project = buildProject()
-  const hook = renderHook(() => useSpinController(project, () => project, onProjectChange, speaker))
+  const hook = renderHook(() => useSpinController(buildSource(project), () => project, onProjectChange, speaker))
   act(() => hook.result.current.dispatch({ type: 'setBlockSize', size: blockSize }))
   act(() => hook.result.current.dispatch({ type: 'setTempo', ms: 100 }))
   act(() => hook.result.current.dispatch({ type: 'next' }))
@@ -61,6 +71,15 @@ const setUpBlock = async (blockSize: number, speaker: Speaker, onProjectChange =
   act(() => hook.result.current.dispatch({ type: 'next' }))
   await flush()
   return { hook, onProjectChange }
+}
+
+const buildShortProject = (): Project => {
+  const project = buildProject()
+  const sequence = project.result!.sequences[0]
+  return {
+    ...project,
+    result: { ...project.result!, sequences: [{ ...sequence, steps: sequence.steps.slice(0, 1) }] },
+  }
 }
 
 describe('useSpinController', () => {
@@ -101,5 +120,72 @@ describe('useSpinController', () => {
     await act(async () => vi.advanceTimersByTimeAsync(5 * 100))
     expect(hook.result.current.state.position).toBe(6)
     expect(hook.result.current.state.queue).toEqual([])
+  })
+
+  it('persists under the hash of the given source, not the latest project result', async () => {
+    const { speaker, pending } = buildControllableSpeaker()
+    const project = buildProject()
+    const archivedSource = { ...buildSource(project), result: { ...project.result!, sequencesHash: 'archived-hash' } }
+    const latest = { ...project, result: { ...project.result!, sequencesHash: 'newer-hash' } }
+    const onProjectChange = vi.fn()
+    const hook = renderHook(() => useSpinController(archivedSource, () => latest, onProjectChange, speaker))
+    act(() => hook.result.current.dispatch({ type: 'toggleBookmark' }))
+    await flush()
+    expect(pending).toHaveLength(0)
+    const [changes] = onProjectChange.mock.calls.at(-1)!
+    expect(Object.keys(changes.progressBySequencesHash)).toEqual(['archived-hash'])
+  })
+
+  it('skips persisting when the latest project is missing or a different project', async () => {
+    const { speaker } = buildControllableSpeaker()
+    const project = buildProject()
+    const onProjectChange = vi.fn()
+    let latest: Project | undefined = undefined
+    const hook = renderHook(() => useSpinController(buildSource(project), () => latest as Project | undefined, onProjectChange, speaker))
+    act(() => hook.result.current.dispatch({ type: 'setBlockSize', size: 5 }))
+    expect(onProjectChange).not.toHaveBeenCalled()
+    latest = { ...project, id: 'other-project' }
+    act(() => hook.result.current.dispatch({ type: 'setBlockSize', size: 6 }))
+    expect(onProjectChange).not.toHaveBeenCalled()
+    latest = project
+    act(() => hook.result.current.dispatch({ type: 'setBlockSize', size: 7 }))
+    expect(onProjectChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips the debounced tempo flush on unmount when the project is gone', async () => {
+    const { speaker } = buildControllableSpeaker()
+    const project = buildProject()
+    const onProjectChange = vi.fn()
+    const hook = renderHook(() => useSpinController(buildSource(project), () => undefined, onProjectChange, speaker))
+    act(() => hook.result.current.dispatch({ type: 'setTempo', ms: 500 }))
+    expect(() => hook.unmount()).not.toThrow()
+    expect(onProjectChange).not.toHaveBeenCalled()
+  })
+
+  it('announces the end once when the last step is spoken', async () => {
+    const { speaker, pending } = buildControllableSpeaker()
+    const project = buildShortProject()
+    const hook = renderHook(() => useSpinController(buildSource(project), () => project, vi.fn(), speaker))
+    act(() => hook.result.current.dispatch({ type: 'next' }))
+    await flush()
+    act(() => hook.result.current.dispatch({ type: 'confirmColor' }))
+    act(() => hook.result.current.dispatch({ type: 'next' }))
+    await flush()
+    const wrapSpeech = pending.find((entry) => entry.text.startsWith('30'))!
+    await act(async () => wrapSpeech.resolve())
+    expect(hook.result.current.state.position).toBe(2)
+    expect(pending.filter((entry) => entry.text === 'Rot fertig. Alle Farben gespannt.')).toHaveLength(1)
+  })
+
+  it('does not announce the end when reopened at the end', async () => {
+    const { speaker, pending } = buildControllableSpeaker()
+    const project = {
+      ...buildShortProject(),
+      progressBySequencesHash: { [sequencesHash]: { position: 2, bookmarks: [], blockSize: 1, tempoMs: 800 } },
+    }
+    const hook = renderHook(() => useSpinController(buildSource(project), () => project, vi.fn(), speaker))
+    await flush()
+    expect(hook.result.current.state.position).toBe(2)
+    expect(pending).toHaveLength(0)
   })
 })
