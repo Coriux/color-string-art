@@ -215,7 +215,7 @@ export const parseProject = (json: string): Project => {
   return project
 }
 
-const hasSpinProgress = (progress: SpinProgress | undefined): boolean =>
+export const hasSpinProgress = (progress: SpinProgress | undefined): boolean =>
   progress !== undefined && (progress.position > 0 || progress.bookmarks.length > 0)
 
 const archiveCurrentResult = (project: Project, nextHash: string): Record<string, ArchivedResult> => {

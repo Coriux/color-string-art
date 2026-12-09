@@ -12,7 +12,7 @@ import type { ImageReadyPayload } from './ImageStep.tsx'
 import { MaskBrush } from './MaskBrush.tsx'
 import { PaletteStep } from './PaletteStep.tsx'
 import { RimSetup } from './RimSetup.tsx'
-import { SpinMode } from './SpinMode.tsx'
+import { SpinPanel } from './SpinPanel.tsx'
 import { StartScreen } from './StartScreen.tsx'
 import { computeTarget, createProject, defaultFrame, downloadProject, fileNameWithoutExtension, loadProjectData } from './projectFile.ts'
 import type { LoadedProjectData } from './projectFile.ts'
@@ -20,6 +20,12 @@ import { encodeWeightsPng } from './weightsPng.ts'
 import './App.css'
 
 type StepId = 'image' | 'brush' | 'palette' | 'rim' | 'compute' | 'spin'
+
+const saveErrorText = 'Speichern fehlgeschlagen – bitte Sicherung exportieren.'
+const copySuffix = ' (Kopie)'
+const existingProjectText = (name: string): string =>
+  `Ein Projekt mit dieser ID existiert bereits (${name}). OK = überschreiben, Abbrechen = als Kopie importieren.`
+const solvingHint = 'Berechnung läuft – erst abbrechen'
 
 const steps: { id: StepId; label: string }[] = [
   { id: 'image', label: 'Bild' },
@@ -41,11 +47,33 @@ export default function App() {
   const [isCreating, setIsCreating] = useState(false)
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [message, setMessage] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState(false)
+  const [isSolving, setIsSolving] = useState(false)
   const cropRef = useRef<CropSquare | null>(null)
   const openRef = useRef<OpenProject | null>(null)
   openRef.current = open
 
-  const refreshProjects = useCallback(async () => setProjects(await storage.listProjects()), [])
+  const refreshProjects = useCallback(async () => {
+    try {
+      setProjects(await storage.listProjects())
+    } catch {
+      setSaveError(true)
+    }
+  }, [])
+
+  const saveProject = useCallback(async (project: Project) => {
+    try {
+      await storage.saveProject(project)
+      setSaveError(false)
+    } catch {
+      setSaveError(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (step !== 'spin') return
+    Promise.resolve(navigator.storage?.persist?.()).catch(() => {})
+  }, [step])
 
   useEffect(() => {
     refreshProjects()
@@ -57,8 +85,8 @@ export default function App() {
     const project = { ...base, ...changes }
     openRef.current = { ...openRef.current!, project }
     setOpen((current) => (current ? { ...current, project } : current))
-    if (persist) storage.saveProject(project)
-  }, [])
+    if (persist) void saveProject(project)
+  }, [saveProject])
 
   const handleImageReady = (payload: ImageReadyPayload) => {
     const size = Math.min(payload.width, payload.height)
@@ -76,7 +104,7 @@ export default function App() {
       project,
       data: { image, weights, target: computeTarget(image, crop, project.frame.simResolution) },
     })
-    storage.saveProject(project).then(refreshProjects)
+    void saveProject(project).then(refreshProjects)
   }
 
   const handleCropChange = useCallback((crop: CropSquare) => {
@@ -93,7 +121,7 @@ export default function App() {
       data = { ...data, target: computeTarget(data.image, crop, project.frame.simResolution) }
       setOpen({ project, data })
     }
-    storage.saveProject(project)
+    void saveProject(project)
     setStep(next)
   }
 
@@ -131,7 +159,10 @@ export default function App() {
   const handleImport = async (file: File) => {
     setMessage(null)
     try {
-      const project = parseProject(await file.text())
+      const parsed = parseProject(await file.text())
+      const existing = await storage.loadProject(parsed.id)
+      const keepsExisting = existing !== undefined && !window.confirm(existingProjectText(existing.name))
+      const project = keepsExisting ? { ...parsed, id: crypto.randomUUID(), name: `${parsed.name}${copySuffix}` } : parsed
       await storage.saveProject(project)
       await refreshProjects()
       await handleOpenProject(project.id)
@@ -141,7 +172,7 @@ export default function App() {
   }
 
   const handleBackToList = async () => {
-    if (open) await storage.saveProject(open.project)
+    if (open) await saveProject(open.project)
     setOpen(null)
     setIsCreating(false)
     await refreshProjects()
@@ -172,7 +203,7 @@ export default function App() {
     if (id === 'image') return true
     if (!hasImage) return false
     if (id === 'compute') return project.threads.length > 0
-    if (id === 'spin') return isResultCurrent(project)
+    if (id === 'spin') return isResultCurrent(project) || Object.keys(project.archivedResults).length > 0
     return true
   }
 
@@ -188,7 +219,7 @@ export default function App() {
             onChange={(event) => commitProject({ name: event.target.value }, false)}
           />
         )}
-        <button type="button" onClick={handleBackToList}>
+        <button type="button" disabled={isSolving} title={isSolving ? solvingHint : undefined} onClick={handleBackToList}>
           Projektliste
         </button>
         {project && (
@@ -203,13 +234,19 @@ export default function App() {
             key={entry.id}
             type="button"
             aria-current={step === entry.id ? 'step' : undefined}
-            disabled={!isStepEnabled(entry.id)}
+            disabled={isSolving || !isStepEnabled(entry.id)}
+            title={isSolving ? solvingHint : undefined}
             onClick={() => goToStep(entry.id)}
           >
             {entry.label}
           </button>
         ))}
       </nav>
+      {saveError && (
+        <p role="alert" className={step === 'spin' ? 'save-error save-error-prominent' : 'save-error'}>
+          {saveErrorText}
+        </p>
+      )}
       <div hidden={step !== 'image'}>
         <ImageStep onImageReady={handleImageReady} onCropChange={handleCropChange} />
         {hasImage && <p>Ein neues Foto erzeugt ein neues Projekt.</p>}
@@ -245,13 +282,20 @@ export default function App() {
           project={project}
           target={data.target}
           weights={data.weights}
+          onRunningChange={setIsSolving}
           onProjectChange={(next) => {
             commitProject(next, true)
             if (next.result !== project.result) refreshProjects()
           }}
         />
       )}
-      {hasImage && step === 'spin' && <SpinMode project={project} getLatestProject={() => openRef.current!.project} onProjectChange={(changes) => commitProject(changes, true)} />}
+      {hasImage && step === 'spin' && (
+        <SpinPanel
+          project={project}
+          getLatestProject={() => openRef.current?.project}
+          onProjectChange={(changes) => commitProject(changes, true)}
+        />
+      )}
     </main>
   )
 }

@@ -15,3 +15,5 @@
 .library-table td, .library-table th, .result-table td, .result-table th { padding: 4px 8px; text-align: left; border-bottom: 1px solid #ddd; }
 .color-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .project-list li { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.save-error { background: #fde8e8; color: #7a1010; border: 1px solid #c0392b; padding: 8px 12px; margin: 0 0 12px; }
+.save-error-prominent { position: sticky; top: 0; font-size: 1.3rem; font-weight: 700; padding: 16px; }

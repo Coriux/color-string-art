@@ -3,7 +3,7 @@ import { hexToLinearRgb } from '../engine/color.ts'
 import { renderPreview } from '../engine/preview.ts'
 import type { SolveProgress, SolveResult } from '../engine/solver.ts'
 import type { ErrorMetric, FrameConfig, LayerSequence } from '../engine/types.ts'
-import { isResultCurrent, withNewResult } from '../domain/project.ts'
+import { hasSpinProgress, isResultCurrent, withNewResult } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
 import { SolveCancelledError, startSolve } from '../worker/solverClient.ts'
 
@@ -12,6 +12,7 @@ interface ComputeStepProps {
   target: Float32Array
   weights: Float32Array
   onProjectChange: (project: Project) => void
+  onRunningChange: (isRunning: boolean) => void
 }
 
 const metersPerCone = 4570
@@ -26,7 +27,7 @@ const stopReasonTexts: Record<SolveResult['stoppedBecause'], string> = {
 }
 
 const recomputeConfirmText =
-  'Für die bisherige Folge gibt es Spann-Fortschritt. Neu berechnen legt eine neue Folge an; der alte Fortschritt bleibt an der alten Folge. Fortfahren?'
+  'Für die bisherige Folge gibt es Spann-Fortschritt. Neu berechnen legt eine neue Folge an; die bisherige Folge wird mit ihrem Fortschritt archiviert und bleibt im Spann-Modus wählbar. Fortfahren?'
 
 const percent = (share: number) => `${(share * 100).toFixed(1)} %`
 
@@ -56,7 +57,7 @@ function drawPreview(
   context.putImageData(new ImageData(pixels as Uint8ClampedArray<ArrayBuffer>, resolution, resolution), 0, 0)
 }
 
-export function ComputeStep({ project, target, weights, onProjectChange }: ComputeStepProps) {
+export function ComputeStep({ project, target, weights, onProjectChange, onRunningChange }: ComputeStepProps) {
   const [isRunning, setIsRunning] = useState(false)
   const [progress, setProgress] = useState<SolveProgress | null>(null)
   const [stopReason, setStopReason] = useState<SolveResult['stoppedBecause'] | null>(null)
@@ -76,6 +77,12 @@ export function ComputeStep({ project, target, weights, onProjectChange }: Compu
     },
     [],
   )
+
+  useEffect(() => {
+    onRunningChange(isRunning)
+  }, [isRunning, onRunningChange])
+
+  useEffect(() => () => onRunningChange(false), [onRunningChange])
 
   const result = project.result
   const resultIsCurrent = isResultCurrent(project)
@@ -108,8 +115,8 @@ export function ComputeStep({ project, target, weights, onProjectChange }: Compu
   const handleMetricChange = (metric: ErrorMetric) => onProjectChange({ ...project, metric })
 
   const handleStart = async () => {
-    const hasSpinProgress = result !== undefined && project.progressBySequencesHash[result.sequencesHash] !== undefined
-    if (hasSpinProgress && !window.confirm(recomputeConfirmText)) return
+    const resultHasSpinProgress = result !== undefined && hasSpinProgress(project.progressBySequencesHash[result.sequencesHash])
+    if (resultHasSpinProgress && !window.confirm(recomputeConfirmText)) return
     setIsRunning(true)
     setErrorMessage(null)
     setStopReason(null)
