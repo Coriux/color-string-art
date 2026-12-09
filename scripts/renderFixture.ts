@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import sharp from 'sharp'
+import { circleWeights } from '../src/domain/imageInput.ts'
 import { defaultThreadLibrary } from '../src/domain/threadLibrary.ts'
 import { hexToLinearRgb, srgbToLinear } from '../src/engine/color.ts'
 import { sortLightToDark } from '../src/engine/palette.ts'
@@ -29,14 +30,8 @@ async function loadTarget(resolution: number): Promise<{ target: Float32Array; w
     .toBuffer({ resolveWithObject: true })
   const pixelCount = resolution * resolution
   const target = new Float32Array(pixelCount * 3)
-  const weights = new Float32Array(pixelCount)
-  const center = (resolution - 1) / 2
+  const weights = circleWeights(resolution)
   for (let index = 0; index < pixelCount * 3; index++) target[index] = srgbToLinear(data[index] / 255)
-  for (let y = 0; y < resolution; y++) {
-    for (let x = 0; x < resolution; x++) {
-      weights[y * resolution + x] = Math.hypot(x - center, y - center) <= resolution / 2 ? 1 : 0
-    }
-  }
   return { target, weights }
 }
 
