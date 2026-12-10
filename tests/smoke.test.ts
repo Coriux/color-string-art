@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
 
-test('Testlauf funktioniert', () => {
+test('test run works', () => {
   expect(1 + 1).toBe(2)
 })

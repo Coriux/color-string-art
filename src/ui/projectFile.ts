@@ -61,12 +61,16 @@ export async function loadProjectData(project: Project): Promise<LoadedProjectDa
   return { image, weights, target: computeTarget(image, project.crop, project.frame.simResolution) }
 }
 
-const invalidFileNameCharacters = /[\\/:*?"<>|\u0000-\u001f]/g
+const invalidFileNameCharacters = /[\\/:*?"<>|]/g
+const firstPrintableCharCode = 32
 const fallbackFileName = 'Project'
 const objectUrlRevokeDelayMs = 1000
 
 export const sanitizeFileName = (name: string): string => {
-  const cleaned = name.replace(invalidFileNameCharacters, '').trim()
+  const printable = Array.from(name)
+    .filter((character) => character.charCodeAt(0) >= firstPrintableCharCode)
+    .join('')
+  const cleaned = printable.replace(invalidFileNameCharacters, '').trim()
   return cleaned === '' ? fallbackFileName : cleaned
 }
 

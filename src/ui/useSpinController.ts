@@ -39,22 +39,25 @@ export function useSpinController(
     [result, threads, numbering, frame.pinCount],
   )
 
-  const stateRef = useRef<SpinState | undefined>(undefined)
-  if (stateRef.current === undefined) {
+  const [state, setState] = useState<SpinState>(() => {
     const savedProgress = getLatestProject()?.progressBySequencesHash[sequencesHash]
-    stateRef.current = savedProgress ? fromProgress(savedProgress) : initialSpinState
-  }
-  const [state, setState] = useState<SpinState>(stateRef.current)
+    return savedProgress ? fromProgress(savedProgress) : initialSpinState
+  })
+  const stateRef = useRef(state)
   const stepsRef = useRef(steps)
-  stepsRef.current = steps
   const getLatestProjectRef = useRef(getLatestProject)
-  getLatestProjectRef.current = getLatestProject
   const sourceRef = useRef({ projectId, sequencesHash, threads })
-  sourceRef.current = { projectId, sequencesHash, threads }
   const speakerRef = useRef(speaker)
-  speakerRef.current = speaker
   const onProjectChangeRef = useRef(onProjectChange)
-  onProjectChangeRef.current = onProjectChange
+
+  useEffect(() => {
+    stepsRef.current = steps
+    getLatestProjectRef.current = getLatestProject
+    sourceRef.current = { projectId, sequencesHash, threads }
+    speakerRef.current = speaker
+    onProjectChangeRef.current = onProjectChange
+  })
+
   const tempoPersistTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const generationRef = useRef(0)
   const tempoTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)

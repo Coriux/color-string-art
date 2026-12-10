@@ -15,7 +15,7 @@ describe('sanitizeFileName', () => {
   })
 
   it('keeps ordinary names', () => {
-    expect(sanitizeFileName('Mein Fisch 2')).toBe('Mein Fisch 2')
+    expect(sanitizeFileName('My Fish 2')).toBe('My Fish 2')
   })
 })
 

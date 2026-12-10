@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { Project } from '../domain/project.ts'
 import type { LayerSequence } from '../engine/types.ts'
 import { SpinMode } from './SpinMode.tsx'
@@ -26,7 +26,7 @@ const buildOptionLabels = (project: Project): Record<string, string> =>
 
 export function SpinPanel({ project, getLatestProject, onProjectChange }: SpinPanelProps) {
   const currentSource = currentSpinSource(project)
-  const optionLabels = useMemo(() => buildOptionLabels(project), [project.archivedResults, project.progressBySequencesHash])
+  const optionLabels = buildOptionLabels(project)
   const archivedHashes = Object.keys(project.archivedResults)
   const [selection, setSelection] = useState(currentSource ? currentValue : (archivedHashes[0] ?? currentValue))
   const source = selection === currentValue ? currentSource : archivedSpinSource(project, selection)

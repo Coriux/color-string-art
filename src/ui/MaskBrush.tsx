@@ -75,8 +75,6 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const weightsRef = useRef<Float32Array | null>(null)
   const baseRef = useRef<Uint8ClampedArray | null>(null)
-  weightsRef.current ??= initialWeights ? initialWeights.slice() : circleWeights(resolution)
-  baseRef.current ??= buildBaseImage(target, resolution)
   const lastPointRef = useRef<{ x: number; y: number } | null>(null)
 
   const redraw = useCallback(() => {
