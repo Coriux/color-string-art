@@ -16,6 +16,7 @@ export interface ProjectResult {
   meanCoverage: number
   sequencesHash: string
   inputFingerprint?: string
+  secondaryInputFingerprint?: string
   inputThreads?: Thread[]
   inputFrame?: FrameConfig
 }
@@ -71,6 +72,21 @@ export const resultInputFingerprint = (project: Project): string =>
       frame: project.frame,
     }),
   )
+
+export const secondaryInputFingerprint = (project: Project): string =>
+  fnv1a(
+    JSON.stringify({
+      crop: project.crop,
+      weightsPng: project.weightsPng,
+      metric: project.metric,
+      totalBudgetMeters: project.totalBudgetMeters,
+      layerBudgetMeters: project.threads.map((_, layer) => project.layerBudgetMeters[layer] ?? null),
+    }),
+  )
+
+export const hasSecondaryInputChanged = (project: Project): boolean =>
+  project.result?.secondaryInputFingerprint !== undefined &&
+  project.result.secondaryInputFingerprint !== secondaryInputFingerprint(project)
 
 export const isResultCurrent = (project: Project): boolean =>
   project.result !== undefined && project.result.inputFingerprint === resultInputFingerprint(project)
@@ -140,6 +156,7 @@ const validateResult = (result: unknown, enforcePinLimit: boolean, prefix: strin
   requireField(isNumberArray(fields.metersPerLayer), `${prefix}.metersPerLayer`)
   requireField(isFiniteNumber(fields.meanCoverage), `${prefix}.meanCoverage`)
   requireField(isNonEmptyString(fields.sequencesHash), `${prefix}.sequencesHash`)
+  requireField(fields.secondaryInputFingerprint === undefined || isNonEmptyString(fields.secondaryInputFingerprint), `${prefix}.secondaryInputFingerprint`)
   return fields as unknown as ProjectResult
 }
 
@@ -253,6 +270,7 @@ export const withNewResult = (project: Project, result: SolveResult): Project =>
       meanCoverage: result.meanCoverage,
       sequencesHash,
       inputFingerprint: resultInputFingerprint(project),
+      secondaryInputFingerprint: secondaryInputFingerprint(project),
       inputThreads: project.threads,
       inputFrame: project.frame,
     },

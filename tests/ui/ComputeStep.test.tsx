@@ -82,4 +82,26 @@ describe('ComputeStep', () => {
     await act(async () => finishSolve({ sequences, linesPerLayer: [1], metersPerLayer: [1], meanCoverage: 0.5, stoppedBecause: 'noGain' }))
     expect(onRunningChange).toHaveBeenLastCalledWith(false)
   })
+
+  it('shows a non-blocking hint when crop, mask, metric or budgets changed after computing', () => {
+    const project = buildProject(false)
+    const { unmount } = renderStep(project)
+    expect(screen.queryByText(/changed since this result was computed/)).toBeNull()
+    unmount()
+    renderStep({ ...project, metric: 'oklab' })
+    expect(screen.getByText('Crop, mask, metric or budgets changed since this result was computed – recompute to apply.')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Recompute' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('does not stay locked and shows the error when starting the solver throws synchronously', async () => {
+    startSolve.mockImplementation(() => {
+      throw new Error('Worker creation failed')
+    })
+    const onRunningChange = vi.fn()
+    renderStep(buildProject(false), onRunningChange)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Recompute' })))
+    expect(screen.getByRole('alert').textContent).toBe('Worker creation failed')
+    expect(onRunningChange).toHaveBeenLastCalledWith(false)
+    expect((screen.getByRole('button', { name: 'Recompute' }) as HTMLButtonElement).disabled).toBe(false)
+  })
 })

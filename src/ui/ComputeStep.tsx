@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { hexToLinearRgb } from '../engine/color.ts'
 import { renderPreview } from '../engine/preview.ts'
 import type { SolveProgress, SolveResult } from '../engine/solver.ts'
-import type { ErrorMetric, FrameConfig, LayerSequence } from '../engine/types.ts'
-import { hasSpinProgress, isResultCurrent, withNewResult } from '../domain/project.ts'
+import type { ErrorMetric, FrameConfig, LayerSequence, Thread } from '../engine/types.ts'
+import { hasSecondaryInputChanged, hasSpinProgress, isResultCurrent, withNewResult } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
 import { SolveCancelledError, startSolve } from '../worker/solverClient.ts'
 
@@ -29,6 +29,8 @@ const stopReasonTexts: Record<SolveResult['stoppedBecause'], string> = {
 const recomputeConfirmText =
   'This sequence already has stringing progress. Recomputing creates a new sequence; the current one is archived with its progress and stays selectable in String mode. Continue?'
 
+const staleSecondaryInputsText = 'Crop, mask, metric or budgets changed since this result was computed – recompute to apply.'
+
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`
 
 const parseOptionalBudget = (text: string): number | undefined => {
@@ -36,19 +38,24 @@ const parseOptionalBudget = (text: string): number | undefined => {
   return text.trim() === '' || !Number.isFinite(value) || value <= 0 ? undefined : value
 }
 
+interface PreviewInputs {
+  threads: Thread[]
+  background: string
+  frame: FrameConfig
+}
+
 function drawPreview(
   canvas: HTMLCanvasElement | null,
   sequences: LayerSequence[],
-  project: Project,
+  { threads, background, frame }: PreviewInputs,
   resolution: number,
 ) {
   const context = canvas?.getContext('2d')
   if (!canvas || !context) return
-  const frame: FrameConfig = project.frame
   const pixels = renderPreview(
     sequences,
-    project.threads.map((thread) => hexToLinearRgb(thread.hex)),
-    hexToLinearRgb(project.background),
+    threads.map((thread) => hexToLinearRgb(thread.hex)),
+    hexToLinearRgb(background),
     frame,
     resolution,
   )
@@ -68,7 +75,10 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
   const pendingProgressRef = useRef<SolveProgress | null>(null)
   const frameRequestRef = useRef<number | null>(null)
   const projectRef = useRef(project)
-  projectRef.current = project
+
+  useEffect(() => {
+    projectRef.current = project
+  })
 
   useEffect(
     () => () => {
@@ -86,9 +96,17 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
 
   const result = project.result
   const resultIsCurrent = isResultCurrent(project)
+  const secondaryInputChanged = hasSecondaryInputChanged(project)
 
   useEffect(() => {
-    if (result && resultIsCurrent && !isRunning) drawPreview(resultCanvasRef.current, result.sequences, project, resultPreviewResolution)
+    if (result && resultIsCurrent && !isRunning) {
+      drawPreview(
+        resultCanvasRef.current,
+        result.sequences,
+        { threads: project.threads, background: project.background, frame: project.frame },
+        resultPreviewResolution,
+      )
+    }
   }, [result, resultIsCurrent, isRunning, project.threads, project.background, project.frame])
 
   const scheduleLiveDraw = (next: SolveProgress) => {
@@ -121,24 +139,24 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
     setErrorMessage(null)
     setStopReason(null)
     setProgress(null)
-    const run = startSolve(
-      {
-        frame: project.frame,
-        layerColors: project.threads.map((thread) => hexToLinearRgb(thread.hex)),
-        background: hexToLinearRgb(project.background),
-        target,
-        weights,
-        metric: project.metric,
-        totalBudgetMeters: project.totalBudgetMeters,
-        layerBudgetMeters: project.threads.map((_, layer) => project.layerBudgetMeters[layer]),
-      },
-      (next) => {
-        setProgress(next)
-        scheduleLiveDraw(next)
-      },
-    )
-    cancelRef.current = run.cancel
     try {
+      const run = startSolve(
+        {
+          frame: project.frame,
+          layerColors: project.threads.map((thread) => hexToLinearRgb(thread.hex)),
+          background: hexToLinearRgb(project.background),
+          target,
+          weights,
+          metric: project.metric,
+          totalBudgetMeters: project.totalBudgetMeters,
+          layerBudgetMeters: project.threads.map((_, layer) => project.layerBudgetMeters[layer]),
+        },
+        (next) => {
+          setProgress(next)
+          scheduleLiveDraw(next)
+        },
+      )
+      cancelRef.current = run.cancel
       const solved = await run.result
       setStopReason(solved.stoppedBecause)
       onProjectChange(withNewResult(projectRef.current, solved))
@@ -211,6 +229,9 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
       )}
       {result && !isRunning && !resultIsCurrent && (
         <p role="alert">Colors, background or rim changed – please recompute.</p>
+      )}
+      {result && !isRunning && resultIsCurrent && secondaryInputChanged && (
+        <p role="status">{staleSecondaryInputsText}</p>
       )}
       {result && !isRunning && resultIsCurrent && (
         <div>

@@ -5,6 +5,7 @@ import { defaultThreadLibrary } from '../../src/domain/threadLibrary.ts'
 import type { SolveResult } from '../../src/engine/solver.ts'
 import { buildSpinSteps } from '../../src/domain/spinSteps.ts'
 import {
+  hasSecondaryInputChanged,
   hashSequences,
   isResultCurrent,
   parseProject,
@@ -44,7 +45,7 @@ const buildSolveResult = (sequences: LayerSequence[]): SolveResult => ({
 const buildProject = (): Project => ({
   schemaVersion: 1,
   id: 'p1',
-  name: 'Testprojekt',
+  name: 'Test project',
   createdAt: '2026-12-09T10:00:00.000Z',
   sourceImageDataUrl: 'data:image/png;base64,AAAA',
   crop: { left: 1, top: 2, size: 300 },
@@ -340,5 +341,40 @@ describe('isResultCurrent', () => {
   it('stays current after a numbering change', () => {
     const project = current()
     expect(isResultCurrent({ ...project, numbering: { ...project.numbering, pinZeroIndex: 5 } })).toBe(true)
+  })
+})
+
+describe('hasSecondaryInputChanged', () => {
+  const current = () => withNewResult(buildProject(), buildSolveResult(sequencesB))
+
+  it('is false right after computing and after a parse round trip', () => {
+    expect(hasSecondaryInputChanged(current())).toBe(false)
+    expect(hasSecondaryInputChanged(parseProject(serializeProject(current())))).toBe(false)
+  })
+
+  it('is false without a result or for legacy results without the fingerprint', () => {
+    expect(hasSecondaryInputChanged({ ...buildProject(), result: undefined })).toBe(false)
+    const { secondaryInputFingerprint: _dropped, ...legacyResult } = current().result!
+    expect(hasSecondaryInputChanged({ ...current(), result: legacyResult })).toBe(false)
+  })
+
+  it('detects crop, mask, metric and budget changes', () => {
+    const project = current()
+    expect(hasSecondaryInputChanged({ ...project, crop: { ...project.crop, size: project.crop.size + 1 } })).toBe(true)
+    expect(hasSecondaryInputChanged({ ...project, weightsPng: `${project.weightsPng}x` })).toBe(true)
+    expect(hasSecondaryInputChanged({ ...project, metric: project.metric === 'oklab' ? 'linearRgb' : 'oklab' })).toBe(true)
+    expect(hasSecondaryInputChanged({ ...project, totalBudgetMeters: project.totalBudgetMeters + 1 })).toBe(true)
+    expect(hasSecondaryInputChanged({ ...project, layerBudgetMeters: [123] })).toBe(true)
+  })
+
+  it('does not flag name or numbering changes', () => {
+    const project = current()
+    expect(hasSecondaryInputChanged({ ...project, name: 'Other' })).toBe(false)
+  })
+
+  it('rejects an invalid stored fingerprint', () => {
+    const project = current()
+    const broken = { ...project, result: { ...project.result!, secondaryInputFingerprint: 5 } }
+    expect(() => parseProject(JSON.stringify(broken))).toThrow(/secondaryInputFingerprint/)
   })
 })
