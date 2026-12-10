@@ -51,7 +51,11 @@ export default function App() {
   const [isSolving, setIsSolving] = useState(false)
   const cropRef = useRef<CropSquare | null>(null)
   const openRef = useRef<OpenProject | null>(null)
-  openRef.current = open
+
+  const replaceOpen = useCallback((next: OpenProject | null) => {
+    openRef.current = next
+    setOpen(next)
+  }, [])
 
   const refreshProjects = useCallback(async () => {
     try {
@@ -61,12 +65,14 @@ export default function App() {
     }
   }, [])
 
-  const saveProject = useCallback(async (project: Project) => {
+  const saveProject = useCallback(async (project: Project): Promise<boolean> => {
     try {
       await storage.saveProject(project)
       setSaveError(false)
+      return true
     } catch {
       setSaveError(true)
+      return false
     }
   }, [])
 
@@ -76,17 +82,27 @@ export default function App() {
   }, [step])
 
   useEffect(() => {
-    refreshProjects()
-  }, [refreshProjects])
+    let isCancelled = false
+    storage
+      .listProjects()
+      .then((summaries) => {
+        if (!isCancelled) setProjects(summaries)
+      })
+      .catch(() => {
+        if (!isCancelled) setSaveError(true)
+      })
+    return () => {
+      isCancelled = true
+    }
+  }, [])
 
   const commitProject = useCallback((changes: Partial<Project>, persist: boolean) => {
     const base = openRef.current?.project
     if (!base) return
     const project = { ...base, ...changes }
-    openRef.current = { ...openRef.current!, project }
-    setOpen((current) => (current ? { ...current, project } : current))
+    replaceOpen({ ...openRef.current!, project })
     if (persist) void saveProject(project)
-  }, [saveProject])
+  }, [replaceOpen, saveProject])
 
   const handleImageReady = (payload: ImageReadyPayload) => {
     const size = Math.min(payload.width, payload.height)
@@ -100,7 +116,7 @@ export default function App() {
       encodeWeightsPng(weights, defaultFrame.simResolution),
     )
     const image = { width: payload.width, height: payload.height, rgba: payload.rgba }
-    setOpen({
+    replaceOpen({
       project,
       data: { image, weights, target: computeTarget(image, crop, project.frame.simResolution) },
     })
@@ -119,7 +135,7 @@ export default function App() {
       const crop = cropRef.current
       project = { ...project, crop }
       data = { ...data, target: computeTarget(data.image, crop, project.frame.simResolution) }
-      setOpen({ project, data })
+      replaceOpen({ project, data })
     }
     void saveProject(project)
     setStep(next)
@@ -129,7 +145,7 @@ export default function App() {
     const current = openRef.current
     if (!current?.data) return
     const project = { ...current.project, weightsPng: encodeWeightsPng(weights, current.project.frame.simResolution) }
-    setOpen({ project, data: { ...current.data, weights } })
+    replaceOpen({ project, data: { ...current.data, weights } })
   }
 
   const handleThreadsChange = (threads: Thread[]) => {
@@ -149,7 +165,7 @@ export default function App() {
       if (!project) throw new Error('The project was not found.')
       const data = await loadProjectData(project)
       cropRef.current = project.crop
-      setOpen({ project, data })
+      replaceOpen({ project, data })
       setStep('brush')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'The project could not be opened.')
@@ -172,8 +188,8 @@ export default function App() {
   }
 
   const handleBackToList = async () => {
-    if (open) await saveProject(open.project)
-    setOpen(null)
+    if (open && !(await saveProject(open.project))) return
+    replaceOpen(null)
     setIsCreating(false)
     await refreshProjects()
   }

@@ -24,7 +24,7 @@ vi.mock('../../src/ui/projectFile.ts', async (importOriginal) => ({
 vi.mock('../../src/ui/MaskBrush.tsx', () => ({ MaskBrush: () => null }))
 
 const buildProject = (): Project => ({
-  ...createProject('Fisch', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
+  ...createProject('Fish', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
   id: 'existing-id',
 })
 
@@ -32,7 +32,7 @@ const importFile = async (project: Project) => {
   await act(async () => {
     render(<App />)
   })
-  const file = new File([serializeProject(project)], 'fisch.json', { type: 'application/json' })
+  const file = new File([serializeProject(project)], 'fish.json', { type: 'application/json' })
   const input = document.querySelector('input[type="file"]') as HTMLInputElement
   await act(async () => {
     fireEvent.change(input, { target: { files: [file] } })
@@ -66,20 +66,20 @@ describe('App import', () => {
   })
 
   it('overwrites an existing project when the user confirms', async () => {
-    storageMock.loadProject.mockResolvedValueOnce({ ...buildProject(), name: 'Alt' })
+    storageMock.loadProject.mockResolvedValueOnce({ ...buildProject(), name: 'Old' })
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     await importFile(buildProject())
-    expect(confirm).toHaveBeenCalledWith('A project with this ID already exists (Alt). OK = overwrite, Cancel = import as copy.')
-    expect(storageMock.saveProject.mock.calls[0][0]).toMatchObject({ id: 'existing-id', name: 'Fisch' })
+    expect(confirm).toHaveBeenCalledWith('A project with this ID already exists (Old). OK = overwrite, Cancel = import as copy.')
+    expect(storageMock.saveProject.mock.calls[0][0]).toMatchObject({ id: 'existing-id', name: 'Fish' })
   })
 
   it('imports as a copy with a new id and name suffix when the user declines', async () => {
-    storageMock.loadProject.mockResolvedValueOnce({ ...buildProject(), name: 'Alt' })
+    storageMock.loadProject.mockResolvedValueOnce({ ...buildProject(), name: 'Old' })
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     await importFile(buildProject())
     const saved = storageMock.saveProject.mock.calls[0][0]
     expect(saved.id).not.toBe('existing-id')
-    expect(saved.name).toBe('Fisch (copy)')
+    expect(saved.name).toBe('Fish (copy)')
   })
 })
 
@@ -88,10 +88,22 @@ describe('App save errors', () => {
     storageMock.loadProject.mockResolvedValueOnce(undefined).mockResolvedValue(buildProject())
     await importFile(buildProject())
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rim' })).toBeTruthy())
-    storageMock.saveProject.mockRejectedValueOnce(new Error('voll'))
+    storageMock.saveProject.mockRejectedValueOnce(new Error('full'))
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Rim' })))
     await waitFor(() => expect(screen.getByText('Saving failed – please export a backup.')).toBeTruthy())
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Colors' })))
     await waitFor(() => expect(screen.queryByText('Saving failed – please export a backup.')).toBeNull())
+  })
+
+  it('stays on the project and shows the banner when saving fails on the way back to the list', async () => {
+    storageMock.loadProject.mockResolvedValueOnce(undefined).mockResolvedValue(buildProject())
+    await importFile(buildProject())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rim' })).toBeTruthy())
+    storageMock.saveProject.mockRejectedValueOnce(new Error('full'))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Project list' })))
+    expect(screen.getByText('Saving failed – please export a backup.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Rim' })).toBeTruthy()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Project list' })))
+    expect(screen.queryByRole('button', { name: 'Rim' })).toBeNull()
   })
 })
