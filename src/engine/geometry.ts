@@ -1,6 +1,6 @@
 import type { FrameConfig, StringStep, WrapDirection } from './types.ts'
 
-function pinAngle(pin: number, pinCount: number): number {
+export function pinAngle(pin: number, pinCount: number): number {
   return -Math.PI / 2 + (2 * Math.PI * pin) / pinCount
 }
 
