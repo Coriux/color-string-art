@@ -116,7 +116,7 @@ export function SamplePreviewDialog({ sample, thumbnailUrl, onClose, onUsePhoto 
             <p>Total: {formatMeters(totalMeters)}</p>
             <p className="stat-line">Mean coverage: {(stats.meanCoverage * 100).toFixed(1)} %</p>
             <p className="hint-text">
-              Precomputed with default settings: auto palette (4 colors), 3,000 m budget, 288 pins.
+              Precomputed with default settings: auto palette (4 colors), budget up to 3,000 m, 288 pins.
             </p>
           </>
         )}

@@ -79,7 +79,7 @@ describe('sample example result dialog', () => {
     expect(screen.getByText(/3,?000\.0 m/)).toBeTruthy()
     expect(screen.getByText(/45\.6\s?%/)).toBeTruthy()
     expect(
-      screen.getByText('Precomputed with default settings: auto palette (4 colors), 3,000 m budget, 288 pins.'),
+      screen.getByText('Precomputed with default settings: auto palette (4 colors), budget up to 3,000 m, 288 pins.'),
     ).toBeTruthy()
     const sources = Array.from(dialog.querySelectorAll('img')).map((image) => image.getAttribute('src'))
     expect(sources).toContain(`${import.meta.env.BASE_URL}samples/previews/${whale.id}.png`)
