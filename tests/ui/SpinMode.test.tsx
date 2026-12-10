@@ -59,6 +59,28 @@ describe('SpinMode keyboard handling', () => {
     expect(screen.queryByText('Enter = confirm')).toBeNull()
   })
 
+  it.each([
+    ['range input', () => screen.getByRole('slider')],
+    ['select', () => screen.getByRole('combobox')],
+  ])('prevents the native ArrowLeft change on a focused %s but still steps back', async (_name, findControl) => {
+    const project = {
+      ...buildProject(),
+      progressBySequencesHash: { [sequencesHash]: { position: 3, bookmarks: [], blockSize: 1, tempoMs: 800 } },
+    }
+    const onProjectChange = vi.fn()
+    renderSpinMode(project, onProjectChange)
+    const control = findControl()
+    control.focus()
+    const allowedNativeChange = fireEvent.keyDown(control, { key: 'ArrowLeft' })
+    expect(allowedNativeChange).toBe(false)
+    expect(onProjectChange.mock.calls.at(-1)![0].progressBySequencesHash[sequencesHash].position).toBe(2)
+  })
+
+  it('does not prevent ArrowLeft on other targets', () => {
+    renderSpinMode(buildProject())
+    expect(fireEvent.keyDown(window, { key: 'ArrowLeft' })).toBe(true)
+  })
+
   it('ignores repeated and modified key events', async () => {
     const project = buildProject()
     const onProjectChange = vi.fn()

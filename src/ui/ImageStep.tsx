@@ -31,6 +31,7 @@ const thumbnailSize = 72
 const loadErrorText = 'The image could not be loaded. Please choose a different file.'
 const sampleErrorText = 'The sample image could not be loaded. Please try again or choose your own photo.'
 const sampleUrl = (sample: SampleImage): string => `${import.meta.env.BASE_URL}samples/${sample.file}`
+const sampleThumbnailUrl = (sample: SampleImage): string => `${import.meta.env.BASE_URL}samples/thumbs/${sample.file}`
 
 function centeredCrop(width: number, height: number): CropSquare {
   const size = Math.min(width, height)
@@ -56,7 +57,10 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
   const displayCanvasRef = useRef<HTMLCanvasElement>(null)
   const dragRef = useRef<{ pointerX: number; pointerY: number; crop: CropSquare } | null>(null)
   const cropRef = useRef<CropSquare | null>(null)
-  cropRef.current = crop
+
+  useEffect(() => {
+    cropRef.current = crop
+  }, [crop])
 
   const updateCrop = useCallback(
     (next: CropSquare) => {
@@ -200,7 +204,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
     <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span>Choose photo</span>
-        <input type="file" accept="image/*" onChange={handleFileChange} />
+        <input type="file" accept="image/*" disabled={isLoading} onChange={handleFileChange} />
       </label>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span>Or try a sample:</span>
@@ -216,7 +220,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
               style={{ padding: 0, width: thumbnailSize, height: thumbnailSize, overflow: 'hidden', cursor: 'pointer' }}
             >
               <img
-                src={sampleUrl(sample)}
+                src={sampleThumbnailUrl(sample)}
                 alt=""
                 width={thumbnailSize}
                 height={thumbnailSize}

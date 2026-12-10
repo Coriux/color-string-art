@@ -84,6 +84,29 @@ describe('ImageStep samples', () => {
     await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull())
   })
 
+  it('disables the file input and the samples while an image is loading', async () => {
+    let resolveFetch: (response: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>((resolve) => { resolveFetch = resolve })))
+    render(<ImageStep onImageReady={vi.fn()} onCropChange={vi.fn()} />)
+    const fileInput = screen.getByLabelText('Choose photo') as HTMLInputElement
+    expect(fileInput.disabled).toBe(false)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: sampleImages[0].title }))
+    })
+    expect(fileInput.disabled).toBe(true)
+    await act(async () => {
+      resolveFetch(new Response(new Blob(['jpg'])))
+    })
+    await waitFor(() => expect(fileInput.disabled).toBe(false))
+  })
+
+  it('uses the small thumbnails for the buttons', () => {
+    const { container } = render(<ImageStep onImageReady={vi.fn()} onCropChange={vi.fn()} />)
+    const sources = Array.from(container.querySelectorAll('img')).map((image) => image.getAttribute('src'))
+    expect(sources).toHaveLength(6)
+    for (const source of sources) expect(source).toContain('samples/thumbs/')
+  })
+
   it('shows an error when the fetch fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('nope', { status: 404 })))
     const onImageReady = vi.fn()

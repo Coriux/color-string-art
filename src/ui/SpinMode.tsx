@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { hexToLinearRgb } from '../engine/color.ts'
+import { pinAngle } from '../engine/geometry.ts'
 import { renderPreview } from '../engine/preview.ts'
 import type { LayerSequence } from '../engine/types.ts'
 import { pinLabel } from '../domain/pinNumbering.ts'
@@ -34,6 +35,9 @@ const isTypingTarget = (target: EventTarget | null): boolean => {
   if (target instanceof HTMLTextAreaElement || target.isContentEditable) return true
   return target instanceof HTMLInputElement && textEntryInputTypes.includes(target.type)
 }
+
+const isArrowKeyControl = (target: EventTarget | null): boolean =>
+  target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type === 'range')
 
 const strungSoFar = (sequences: LayerSequence[], steps: SpinStep[], position: number): LayerSequence[] => {
   const completedWraps = sequences.map(() => 0)
@@ -82,6 +86,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
         event.preventDefault()
         if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
       }
+      if (event.key === 'ArrowLeft' && isArrowKeyControl(event.target)) event.preventDefault()
       if (event.repeat) return
       if (event.key === ' ') dispatch({ type: 'next' })
       else if (event.key === 'ArrowLeft') dispatch({ type: 'back' })
@@ -124,7 +129,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
       for (let pin = 0; pin < frame.pinCount; pin++) {
         const label = pinLabel(pin, numbering, frame.pinCount)
         if (label % labelMarkerInterval !== 0) continue
-        const angle = -Math.PI / 2 + (2 * Math.PI * pin) / frame.pinCount
+        const angle = pinAngle(pin, frame.pinCount)
         context.fillText(
           String(label),
           previewResolution / 2 + markerRadius * Math.cos(angle),
@@ -140,7 +145,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
   const shownStep: SpinStep | undefined = state.position > 0 ? steps[state.position - 1] : steps[0]
   const isFinished = state.position >= steps.length
   const layerRank = shownStep ? nonEmptyLayers.findIndex(({ layer }) => layer === shownStep.layer) + 1 : 0
-    const stepProgress =
+  const stepProgress =
     shownStep?.kind === 'wrap' ? `${shownStep.indexInLayer} / ${shownStep.totalInLayer}` : `0 / ${sequences[shownStep?.layer ?? 0]?.steps.length ?? 0}`
   const showWarning = !speaker.available || !speaker.matchingVoice
 

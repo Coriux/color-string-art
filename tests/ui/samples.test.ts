@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { sampleImages } from '../../src/ui/samples.ts'
@@ -20,6 +20,12 @@ describe('sampleImages', () => {
     expect(['Public domain', 'CC0']).toContain(sample.license)
     expect(sample.sourceUrl).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/)
     expect(existsSync(join(process.cwd(), 'public', 'samples', sample.file))).toBe(true)
+  })
+
+  it.each(sampleImages)('$title has a small thumbnail', (sample) => {
+    const thumbnail = join(process.cwd(), 'public', 'samples', 'thumbs', sample.file)
+    expect(existsSync(thumbnail)).toBe(true)
+    expect(statSync(thumbnail).size).toBeLessThan(statSync(join(process.cwd(), 'public', 'samples', sample.file)).size)
   })
 
   it('uses unique ids and files', () => {
