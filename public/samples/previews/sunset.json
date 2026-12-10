@@ -1,0 +1,45 @@
+{
+  "palette": [
+    {
+      "id": "goldgelb",
+      "name": "Golden yellow",
+      "hex": "#F2B200"
+    },
+    {
+      "id": "orange",
+      "name": "Orange",
+      "hex": "#F07800"
+    },
+    {
+      "id": "braun",
+      "name": "Brown",
+      "hex": "#6B4226"
+    },
+    {
+      "id": "schwarz",
+      "name": "Black",
+      "hex": "#151515"
+    }
+  ],
+  "linesPerLayer": [
+    610,
+    852,
+    656,
+    2870
+  ],
+  "metersPerLayer": [
+    299.9,
+    415.2,
+    289,
+    1456.8
+  ],
+  "meanCoverage": 0.797,
+  "stoppedBecause": "noGain",
+  "runtimeSeconds": 96.9,
+  "settings": {
+    "colors": 4,
+    "budgetMeters": 3000,
+    "metric": "linearRgb",
+    "pins": 288
+  }
+}

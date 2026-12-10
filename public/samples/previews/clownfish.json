@@ -1,0 +1,45 @@
+{
+  "palette": [
+    {
+      "id": "goldgelb",
+      "name": "Golden yellow",
+      "hex": "#F2B200"
+    },
+    {
+      "id": "tuerkis",
+      "name": "Turquoise",
+      "hex": "#00A3A6"
+    },
+    {
+      "id": "dunkelgruen",
+      "name": "Dark green",
+      "hex": "#1E4D2B"
+    },
+    {
+      "id": "schwarz",
+      "name": "Black",
+      "hex": "#151515"
+    }
+  ],
+  "linesPerLayer": [
+    610,
+    584,
+    829,
+    2273
+  ],
+  "metersPerLayer": [
+    295.6,
+    272.7,
+    354.9,
+    1118.7
+  ],
+  "meanCoverage": 0.729,
+  "stoppedBecause": "noGain",
+  "runtimeSeconds": 102.9,
+  "settings": {
+    "colors": 4,
+    "budgetMeters": 3000,
+    "metric": "linearRgb",
+    "pins": 288
+  }
+}

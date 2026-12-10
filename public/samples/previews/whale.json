@@ -1,0 +1,45 @@
+{
+  "palette": [
+    {
+      "id": "himmelblau",
+      "name": "Sky blue",
+      "hex": "#4FA3E0"
+    },
+    {
+      "id": "dunkelgrau",
+      "name": "Dark gray",
+      "hex": "#4A4A4A"
+    },
+    {
+      "id": "dunkelblau",
+      "name": "Navy",
+      "hex": "#1B2A6B"
+    },
+    {
+      "id": "schwarz",
+      "name": "Black",
+      "hex": "#151515"
+    }
+  ],
+  "linesPerLayer": [
+    1302,
+    275,
+    495,
+    1325
+  ],
+  "metersPerLayer": [
+    623.3,
+    141.3,
+    260.5,
+    728.2
+  ],
+  "meanCoverage": 0.663,
+  "stoppedBecause": "noGain",
+  "runtimeSeconds": 69.1,
+  "settings": {
+    "colors": 4,
+    "budgetMeters": 3000,
+    "metric": "linearRgb",
+    "pins": 288
+  }
+}

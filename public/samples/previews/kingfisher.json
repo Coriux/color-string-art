@@ -1,0 +1,45 @@
+{
+  "palette": [
+    {
+      "id": "rot",
+      "name": "Red",
+      "hex": "#C8102E"
+    },
+    {
+      "id": "royalblau",
+      "name": "Royal blue",
+      "hex": "#1F4FB4"
+    },
+    {
+      "id": "braun",
+      "name": "Brown",
+      "hex": "#6B4226"
+    },
+    {
+      "id": "schwarz",
+      "name": "Black",
+      "hex": "#151515"
+    }
+  ],
+  "linesPerLayer": [
+    876,
+    17,
+    486,
+    1822
+  ],
+  "metersPerLayer": [
+    434.3,
+    6.1,
+    227.1,
+    944.4
+  ],
+  "meanCoverage": 0.659,
+  "stoppedBecause": "noGain",
+  "runtimeSeconds": 85.9,
+  "settings": {
+    "colors": 4,
+    "budgetMeters": 3000,
+    "metric": "linearRgb",
+    "pins": 288
+  }
+}

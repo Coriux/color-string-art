@@ -1,0 +1,45 @@
+{
+  "palette": [
+    {
+      "id": "beige",
+      "name": "Beige",
+      "hex": "#D8C3A0"
+    },
+    {
+      "id": "braun",
+      "name": "Brown",
+      "hex": "#6B4226"
+    },
+    {
+      "id": "dunkelgrau",
+      "name": "Dark gray",
+      "hex": "#4A4A4A"
+    },
+    {
+      "id": "schwarz",
+      "name": "Black",
+      "hex": "#151515"
+    }
+  ],
+  "linesPerLayer": [
+    717,
+    618,
+    539,
+    4225
+  ],
+  "metersPerLayer": [
+    342.9,
+    278.5,
+    234.2,
+    2056.5
+  ],
+  "meanCoverage": 0.835,
+  "stoppedBecause": "noGain",
+  "runtimeSeconds": 140.4,
+  "settings": {
+    "colors": 4,
+    "budgetMeters": 3000,
+    "metric": "linearRgb",
+    "pins": 288
+  }
+}
