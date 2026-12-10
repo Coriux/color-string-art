@@ -18,8 +18,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
     if (!this.state.hasError) return this.props.children
     return (
       <main className="app">
-        <p role="alert">{errorText}</p>
-        <button type="button" onClick={() => window.location.reload()}>
+        <p role="alert" className="banner banner-danger">
+          {errorText}
+        </p>
+        <button type="button" className="button-primary" onClick={() => window.location.reload()}>
           Reload
         </button>
       </main>

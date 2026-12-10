@@ -99,113 +99,153 @@ export function PaletteStep({
 
   return (
     <section className="step-panel">
-      <h2>Background</h2>
-      <ColorField label="Background" hex={background} onChange={onBackgroundChange} />
-
-      <h2>Color suggestion</h2>
-      <div className="button-row">
-        <label>
-          <span>Number of colors</span>
-          <select value={count} onChange={(event) => setCount(Number(event.target.value))}>
-            {Array.from({ length: maximumCount - minimumCount + 1 }, (_, offset) => minimumCount + offset).map(
-              (value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ),
-            )}
-          </select>
-        </label>
-        <button type="button" onClick={handleSuggest} disabled={library.length === 0}>
-          Suggest
-        </button>
+      <div className="card stack">
+        <h2>Background</h2>
+        <ColorField label="Background" hex={background} onChange={onBackgroundChange} />
       </div>
 
-      <h2>Selected colors (light to dark)</h2>
-      {threads.length === 0 && <p>No colors selected yet.</p>}
-      <ol className="thread-list">
-        {threads.map((thread, index) => (
-          <li key={thread.id}>
-            <span className="swatch" style={{ background: thread.hex }} />
-            <span>
-              {thread.name} {thread.vendorCode ? `(${thread.vendorCode})` : ''}
-            </span>
-            <button type="button" aria-pressed={lockedIds.includes(thread.id)} onClick={() => toggle(lockedIds, setLockedIds, thread.id)}>
-              Lock
-            </button>
-            <button type="button" onClick={() => handleMove(index, -1)} disabled={index === 0}>
-              Up
-            </button>
-            <button type="button" onClick={() => handleMove(index, 1)} disabled={index === threads.length - 1}>
-              Down
-            </button>
-            <button type="button" onClick={() => handleRemove(thread.id)}>
-              Remove
-            </button>
-          </li>
-        ))}
-      </ol>
+      <div className="card stack">
+        <h2>Color suggestion</h2>
+        <div className="button-row">
+          <label>
+            <span>Number of colors</span>
+            <select value={count} onChange={(event) => setCount(Number(event.target.value))}>
+              {Array.from({ length: maximumCount - minimumCount + 1 }, (_, offset) => minimumCount + offset).map(
+                (value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          <button type="button" className="button-primary" onClick={handleSuggest} disabled={library.length === 0}>
+            Suggest
+          </button>
+        </div>
+      </div>
 
-      <h2>Library</h2>
-      <table className="library-table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Color</th>
-            <th>Vendor code</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {library.map((thread) => (
-            <tr key={thread.id}>
-              <td>
-                <input
-                  type="text"
-                  aria-label={`Name ${thread.name}`}
-                  value={thread.name}
-                  onChange={(event) => updateLibraryEntry(thread.id, { name: event.target.value })}
-                />
-              </td>
-              <td>
-                <ColorField
-                  label={thread.name}
-                  hex={thread.hex}
-                  onChange={(hex) => updateLibraryEntry(thread.id, { hex })}
-                />
-              </td>
-              <td>
-                <input
-                  type="text"
-                  aria-label={`Vendor code ${thread.name}`}
-                  value={thread.vendorCode ?? ''}
-                  onChange={(event) => updateLibraryEntry(thread.id, { vendorCode: event.target.value || undefined })}
-                />
-              </td>
-              <td>
-                <button type="button" onClick={() => handleAdd(thread)} disabled={threads.some((entry) => entry.id === thread.id)}>
-                  Add color
-                </button>
-                <button type="button" aria-pressed={excludedIds.includes(thread.id)} onClick={() => toggle(excludedIds, setExcludedIds, thread.id)}>
-                  Exclude
-                </button>
-                <button type="button" onClick={() => handleDeleteLibraryEntry(thread.id)}>
-                  Delete
-                </button>
-              </td>
-            </tr>
+      <div className="card stack">
+        <h2>Selected colors (light to dark)</h2>
+        {threads.length === 0 && <p className="empty-state">No colors selected yet.</p>}
+        <ol className="row-list">
+          {threads.map((thread, index) => (
+            <li key={thread.id} className="row-item">
+              <span className="swatch" style={{ background: thread.hex }} />
+              <span className="row-name">
+                {thread.name} {thread.vendorCode ? `(${thread.vendorCode})` : ''}
+              </span>
+              <button
+                type="button"
+                className="button-small"
+                aria-pressed={lockedIds.includes(thread.id)}
+                onClick={() => toggle(lockedIds, setLockedIds, thread.id)}
+              >
+                Lock
+              </button>
+              <button type="button" className="button-ghost button-small" onClick={() => handleMove(index, -1)} disabled={index === 0}>
+                Up
+              </button>
+              <button
+                type="button"
+                className="button-ghost button-small"
+                onClick={() => handleMove(index, 1)}
+                disabled={index === threads.length - 1}
+              >
+                Down
+              </button>
+              <button type="button" className="button-ghost button-danger button-small" onClick={() => handleRemove(thread.id)}>
+                Remove
+              </button>
+            </li>
           ))}
-        </tbody>
-      </table>
-      <div className="button-row">
-        <button type="button" onClick={handleAddLibraryEntry}>
-          Add library entry
-        </button>
-        <button type="button" onClick={handleSaveLibrary}>
-          Save library
-        </button>
+        </ol>
       </div>
-      {statusMessage && <p role="status">{statusMessage}</p>}
+
+      <div className="card stack">
+        <h2>Library</h2>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Color</th>
+                <th>Vendor code</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {library.map((thread) => (
+                <tr key={thread.id}>
+                  <td>
+                    <input
+                      type="text"
+                      aria-label={`Name ${thread.name}`}
+                      value={thread.name}
+                      onChange={(event) => updateLibraryEntry(thread.id, { name: event.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <ColorField
+                      label={thread.name}
+                      hex={thread.hex}
+                      onChange={(hex) => updateLibraryEntry(thread.id, { hex })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="text"
+                      aria-label={`Vendor code ${thread.name}`}
+                      value={thread.vendorCode ?? ''}
+                      onChange={(event) => updateLibraryEntry(thread.id, { vendorCode: event.target.value || undefined })}
+                    />
+                  </td>
+                  <td>
+                    <div className="cell-actions">
+                      <button
+                        type="button"
+                        className="button-small"
+                        onClick={() => handleAdd(thread)}
+                        disabled={threads.some((entry) => entry.id === thread.id)}
+                      >
+                        Add color
+                      </button>
+                      <button
+                        type="button"
+                        className="button-small"
+                        aria-pressed={excludedIds.includes(thread.id)}
+                        onClick={() => toggle(excludedIds, setExcludedIds, thread.id)}
+                      >
+                        Exclude
+                      </button>
+                      <button
+                        type="button"
+                        className="button-ghost button-danger button-small"
+                        onClick={() => handleDeleteLibraryEntry(thread.id)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="button-row">
+          <button type="button" onClick={handleAddLibraryEntry}>
+            Add library entry
+          </button>
+          <button type="button" className="button-primary" onClick={handleSaveLibrary}>
+            Save library
+          </button>
+        </div>
+        {statusMessage && (
+          <p role="status" className="banner banner-success">
+            {statusMessage}
+          </p>
+        )}
+      </div>
     </section>
   )
 }

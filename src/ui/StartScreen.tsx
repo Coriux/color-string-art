@@ -18,30 +18,36 @@ export function StartScreen({ projects, errorMessage, onOpen, onImport, onCreate
 
   return (
     <section className="step-panel">
-      <h2>Projects</h2>
-      <div className="button-row">
-        <button type="button" onClick={onCreate}>
+      <div className="start-actions">
+        <h2>Projects</h2>
+        <button type="button" className="button-primary" onClick={onCreate}>
           New project
         </button>
-        <label>
-          <span>Import project (JSON)</span>
-          <input type="file" accept="application/json,.json" onChange={handleImport} />
-        </label>
       </div>
-      {errorMessage && <p role="alert">{errorMessage}</p>}
-      {projects.length === 0 && <p>No saved projects yet.</p>}
+      {errorMessage && (
+        <p role="alert" className="banner banner-danger">
+          {errorMessage}
+        </p>
+      )}
+      {projects.length === 0 && <p className="empty-state">No saved projects yet.</p>}
       <ul className="project-list">
         {projects.map((project) => (
-          <li key={project.id}>
-            <span>
+          <li key={project.id} className="project-item">
+            <span className="project-item-name">
               {project.name} ({new Date(project.createdAt).toLocaleDateString('en-GB')})
             </span>
-            <button type="button" onClick={() => onOpen(project.id)}>
+            <button type="button" className="button-primary" onClick={() => onOpen(project.id)}>
               Open
             </button>
           </li>
         ))}
       </ul>
+      <div className="card">
+        <label>
+          <span>Import project (JSON)</span>
+          <input type="file" accept="application/json,.json" onChange={handleImport} />
+        </label>
+      </div>
     </section>
   )
 }

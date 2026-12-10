@@ -172,98 +172,130 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
   const totalLines = result?.linesPerLayer.reduce((sum, lines) => sum + lines, 0) ?? 0
   const totalMeters = result?.metersPerLayer.reduce((sum, meters) => sum + meters, 0) ?? 0
 
+  const isLivePreviewShown = isRunning || (stopReason === 'cancelled' && progress !== null)
+  const isResultShown = result !== undefined && !isRunning && resultIsCurrent
+  const hasPreview = isLivePreviewShown || isResultShown
+
   return (
-    <section className="step-panel">
-      <div className="field-grid">
-        <label>
-          <span>Total budget (m)</span>
-          <input
-            type="number"
-            min={1}
-            step="any"
-            defaultValue={project.totalBudgetMeters}
-            disabled={isRunning}
-            onChange={(event) => handleTotalBudgetChange(event.target.value)}
-          />
-        </label>
-        {project.threads.map((thread, index) => (
-          <label key={thread.id}>
-            <span>Budget {thread.name} (m, optional)</span>
+    <section className={hasPreview ? 'split-layout' : 'step-panel'}>
+      <div className="split-side card">
+        <div className="stack">
+          <label>
+            <span>Total budget (m)</span>
             <input
               type="number"
               min={1}
               step="any"
-              defaultValue={project.layerBudgetMeters[index] ?? ''}
+              defaultValue={project.totalBudgetMeters}
               disabled={isRunning}
-              onChange={(event) => handleLayerBudgetChange(index, event.target.value)}
+              onChange={(event) => handleTotalBudgetChange(event.target.value)}
             />
           </label>
-        ))}
-        <label>
-          <span>Error metric</span>
-          <select
-            value={project.metric}
-            disabled={isRunning}
-            onChange={(event) => handleMetricChange(event.target.value as ErrorMetric)}
-          >
-            <option value="linearRgb">Linear RGB</option>
-            <option value="oklab">OKLab</option>
-          </select>
-        </label>
-      </div>
-      <div className="button-row">
-        <button type="button" onClick={handleStart} disabled={isRunning || project.threads.length === 0}>
-          {result ? 'Recompute' : 'Start computation'}
-        </button>
-        <button type="button" onClick={() => cancelRef.current?.()} disabled={!isRunning}>
-          Cancel
-        </button>
-      </div>
-      {errorMessage && <p role="alert">{errorMessage}</p>}
-      {stopReason && <p role="status">{stopReasonTexts[stopReason]}</p>}
-      {(isRunning || (stopReason === 'cancelled' && progress)) && (
-        <div>
-          <p>{progress ? `${progress.lines} lines computed` : 'Computing ...'}</p>
-          <canvas ref={liveCanvasRef} className="preview-canvas" />
+          {project.threads.map((thread, index) => (
+            <label key={thread.id}>
+              <span>Budget {thread.name} (m, optional)</span>
+              <input
+                type="number"
+                min={1}
+                step="any"
+                defaultValue={project.layerBudgetMeters[index] ?? ''}
+                disabled={isRunning}
+                onChange={(event) => handleLayerBudgetChange(index, event.target.value)}
+              />
+            </label>
+          ))}
+          <label>
+            <span>Error metric</span>
+            <select
+              value={project.metric}
+              disabled={isRunning}
+              onChange={(event) => handleMetricChange(event.target.value as ErrorMetric)}
+            >
+              <option value="linearRgb">Linear RGB</option>
+              <option value="oklab">OKLab</option>
+            </select>
+          </label>
         </div>
-      )}
-      {result && !isRunning && !resultIsCurrent && (
-        <p role="alert">Colors, background or rim changed – please recompute.</p>
-      )}
-      {result && !isRunning && resultIsCurrent && secondaryInputChanged && (
-        <p role="status">{staleSecondaryInputsText}</p>
-      )}
-      {result && !isRunning && resultIsCurrent && (
-        <div>
-          <canvas ref={resultCanvasRef} className="preview-canvas" />
-          <table className="result-table">
-            <thead>
-              <tr>
-                <th>Color</th>
-                <th>Lines</th>
-                <th>Meters</th>
-                <th>Cone share</th>
-              </tr>
-            </thead>
-            <tbody>
-              {project.threads.map((thread, index) => (
-                <tr key={thread.id}>
-                  <td>{thread.name}</td>
-                  <td>{result.linesPerLayer[index]}</td>
-                  <td>{result.metersPerLayer[index].toFixed(1)}</td>
-                  <td>{percent(result.metersPerLayer[index] / metersPerCone)}</td>
-                </tr>
-              ))}
-              <tr>
-                <th>Total</th>
-                <th>{totalLines}</th>
-                <th>{totalMeters.toFixed(1)}</th>
-                <th>{percent(totalMeters / metersPerCone)}</th>
-              </tr>
-            </tbody>
-          </table>
-          <p>Mean coverage: {(result.meanCoverage * 100).toFixed(1)}%</p>
-          {result.meanCoverage > denseCoverageLimit && <p role="alert">very dense – colors will blend</p>}
+        <div className="button-row">
+          <button type="button" className="button-primary" onClick={handleStart} disabled={isRunning || project.threads.length === 0}>
+            {result ? 'Recompute' : 'Start computation'}
+          </button>
+          <button type="button" onClick={() => cancelRef.current?.()} disabled={!isRunning}>
+            Cancel
+          </button>
+        </div>
+        {errorMessage && (
+          <p role="alert" className="banner banner-danger">
+            {errorMessage}
+          </p>
+        )}
+        {stopReason && (
+          <p role="status" className="banner">
+            {stopReasonTexts[stopReason]}
+          </p>
+        )}
+        {result && !isRunning && !resultIsCurrent && (
+          <p role="alert" className="banner banner-warning">
+            Colors, background or rim changed – please recompute.
+          </p>
+        )}
+        {result && !isRunning && resultIsCurrent && secondaryInputChanged && (
+          <p role="status" className="banner banner-warning">
+            {staleSecondaryInputsText}
+          </p>
+        )}
+        {result && !isRunning && resultIsCurrent && result.meanCoverage > denseCoverageLimit && (
+          <p role="alert" className="banner banner-warning">
+            very dense – colors will blend
+          </p>
+        )}
+      </div>
+      {hasPreview && (
+        <div className="split-main">
+          {isLivePreviewShown && (
+            <div className="stack">
+              <p className="progress-line">{progress ? `${progress.lines} lines computed` : 'Computing ...'}</p>
+              <div className="canvas-frame">
+                <canvas ref={liveCanvasRef} className="preview-canvas" />
+              </div>
+            </div>
+          )}
+          {isResultShown && (
+            <div className="stack">
+              <div className="canvas-frame">
+                <canvas ref={resultCanvasRef} className="preview-canvas" />
+              </div>
+              <div className="card table-scroll">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Color</th>
+                      <th className="numeric">Lines</th>
+                      <th className="numeric">Meters</th>
+                      <th className="numeric">Cone share</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {project.threads.map((thread, index) => (
+                      <tr key={thread.id}>
+                        <td>{thread.name}</td>
+                        <td className="numeric">{result.linesPerLayer[index]}</td>
+                        <td className="numeric">{result.metersPerLayer[index].toFixed(1)}</td>
+                        <td className="numeric">{percent(result.metersPerLayer[index] / metersPerCone)}</td>
+                      </tr>
+                    ))}
+                    <tr className="total-row">
+                      <th>Total</th>
+                      <th className="numeric">{totalLines}</th>
+                      <th className="numeric">{totalMeters.toFixed(1)}</th>
+                      <th className="numeric">{percent(totalMeters / metersPerCone)}</th>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="stat-line">Mean coverage: {(result.meanCoverage * 100).toFixed(1)}%</p>
+            </div>
+          )}
         </div>
       )}
     </section>

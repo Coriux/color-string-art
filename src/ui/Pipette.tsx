@@ -59,14 +59,17 @@ export function Pipette({ onPick }: PipetteProps) {
         <span>Pipette: load photo</span>
         <input type="file" accept="image/*" onChange={handleFileChange} />
       </label>
-      {errorMessage && <p role="alert">{errorMessage}</p>}
+      {errorMessage && (
+        <p role="alert" className="banner banner-danger">
+          {errorMessage}
+        </p>
+      )}
       <canvas
         ref={canvasRef}
         hidden={!hasImage}
         onClick={handleClick}
-        style={{ maxWidth: '100%', cursor: 'crosshair' }}
       />
-      {hasImage && <p>Click picks the average of 5×5 pixels.</p>}
+      {hasImage && <p className="hint-text">Click picks the average of 5×5 pixels.</p>}
     </div>
   )
 }

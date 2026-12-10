@@ -68,75 +68,81 @@ export function RimSetup({ frame, numbering, onChange }: RimSetupProps) {
 
   return (
     <section className="step-panel">
-      <div className="field-grid">
-        {fieldSpecs.map((spec) => (
-          <label key={spec.field}>
-            <span>{spec.label}</span>
-            <input
-              type="number"
-              min={0}
-              step={spec.integer ? 1 : 'any'}
-              value={drafts[spec.field] ?? String(frame[spec.field])}
-              onChange={(event) => handleFieldChange(spec, event.target.value)}
-              onBlur={() => handleFieldBlur(spec)}
-            />
-          </label>
-        ))}
-      </div>
-      {errorMessage && <p role="alert">{errorMessage}</p>}
-      <div className="button-row">
-        <button
-          type="button"
-          onClick={() =>
-            onChange({ frame, numbering: { ...numbering, direction: numbering.direction === 'cw' ? 'ccw' : 'cw' } })
-          }
-        >
-          Direction: {numbering.direction === 'cw' ? 'clockwise' : 'counterclockwise'}
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange({ frame, numbering: { ...numbering, firstLabel: numbering.firstLabel === 0 ? 1 : 0 } })}
-        >
-          Start at {numbering.firstLabel}
-        </button>
-      </div>
-      <p>Click the pin that should start at number {numbering.firstLabel}.</p>
-      <svg viewBox="-1.25 -1.25 2.5 2.5" className="rim-graphic" role="img" aria-label="Rim with pins">
-        <circle cx={0} cy={0} r={hoopRadius} fill="none" stroke="#999" strokeWidth={0.004} />
-        {pins.map((index) => {
-          const angle = pinAngle(index, frame.pinCount)
-          const isStart = index === numbering.pinZeroIndex
-          const label = pinLabel(index, numbering, frame.pinCount)
-          const showLabel = isStart || label % labelStep === 0
-          return (
-            <g key={index}>
-              <circle
-                data-testid={`pin-${index}`}
-                cx={Math.cos(angle) * hoopRadius}
-                cy={Math.sin(angle) * hoopRadius}
-                r={isStart ? 0.025 : 0.0105}
-                fill={isStart ? '#d6336c' : '#333'}
-                style={{ cursor: 'pointer' }}
-                onClick={() => onChange({ frame, numbering: { ...numbering, pinZeroIndex: index } })}
+      <div className="card stack">
+        <div className="field-grid">
+          {fieldSpecs.map((spec) => (
+            <label key={spec.field}>
+              <span>{spec.label}</span>
+              <input
+                type="number"
+                min={0}
+                step={spec.integer ? 1 : 'any'}
+                value={drafts[spec.field] ?? String(frame[spec.field])}
+                onChange={(event) => handleFieldChange(spec, event.target.value)}
+                onBlur={() => handleFieldBlur(spec)}
               />
-              {showLabel && (
-                <text
-                  data-testid={`pin-label-${index}`}
-                  x={Math.cos(angle) * labelRadius}
-                  y={Math.sin(angle) * labelRadius}
-                  fontSize={0.045}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fill={isStart ? '#d6336c' : '#333'}
-                  pointerEvents="none"
-                >
-                  {label}
-                </text>
-              )}
-            </g>
-          )
-        })}
-      </svg>
+            </label>
+          ))}
+        </div>
+        {errorMessage && (
+          <p role="alert" className="banner banner-danger">
+            {errorMessage}
+          </p>
+        )}
+        <div className="button-row">
+          <button
+            type="button"
+            onClick={() =>
+              onChange({ frame, numbering: { ...numbering, direction: numbering.direction === 'cw' ? 'ccw' : 'cw' } })
+            }
+          >
+            Direction: {numbering.direction === 'cw' ? 'clockwise' : 'counterclockwise'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ frame, numbering: { ...numbering, firstLabel: numbering.firstLabel === 0 ? 1 : 0 } })}
+          >
+            Start at {numbering.firstLabel}
+          </button>
+        </div>
+      </div>
+      <div className="card stack">
+        <p className="hint-text">Click the pin that should start at number {numbering.firstLabel}.</p>
+        <svg viewBox="-1.25 -1.25 2.5 2.5" className="rim-graphic" role="img" aria-label="Rim with pins">
+          <circle className="rim-ring" cx={0} cy={0} r={hoopRadius} />
+          {pins.map((index) => {
+            const angle = pinAngle(index, frame.pinCount)
+            const isStart = index === numbering.pinZeroIndex
+            const label = pinLabel(index, numbering, frame.pinCount)
+            const showLabel = isStart || label % labelStep === 0
+            return (
+              <g key={index}>
+                <circle
+                  className={isStart ? 'rim-pin rim-pin-start' : 'rim-pin'}
+                  data-testid={`pin-${index}`}
+                  cx={Math.cos(angle) * hoopRadius}
+                  cy={Math.sin(angle) * hoopRadius}
+                  r={isStart ? 0.025 : 0.0105}
+                  onClick={() => onChange({ frame, numbering: { ...numbering, pinZeroIndex: index } })}
+                />
+                {showLabel && (
+                  <text
+                    className={isStart ? 'rim-label rim-label-start' : 'rim-label'}
+                    data-testid={`pin-label-${index}`}
+                    x={Math.cos(angle) * labelRadius}
+                    y={Math.sin(angle) * labelRadius}
+                    fontSize={0.045}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                  >
+                    {label}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+        </svg>
+      </div>
     </section>
   )
 }

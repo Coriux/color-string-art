@@ -197,7 +197,9 @@ export default function App() {
   if (!open && !isCreating) {
     return (
       <main className="app">
-        <h1>Colored String Art</h1>
+        <header className="app-header">
+          <h1 className="app-brand">Colored String Art</h1>
+        </header>
         <StartScreen
           projects={projects}
           errorMessage={message}
@@ -223,49 +225,57 @@ export default function App() {
     return true
   }
 
+  const currentStepIndex = steps.findIndex((entry) => entry.id === step)
+
   return (
     <main className="app">
       <header className="app-header">
-        <h1>Colored String Art</h1>
+        <h1 className="app-brand">Colored String Art</h1>
         {project && (
           <input
             type="text"
+            className="project-name-input"
             aria-label="Project name"
             value={project.name}
             onChange={(event) => commitProject({ name: event.target.value }, false)}
           />
         )}
-        <button type="button" disabled={isSolving} title={isSolving ? solvingHint : undefined} onClick={handleBackToList}>
+        <span className="app-header-spacer" />
+        <button type="button" className="button-ghost" disabled={isSolving} title={isSolving ? solvingHint : undefined} onClick={handleBackToList}>
           Project list
         </button>
         {project && (
-          <button type="button" onClick={() => downloadProject(project)}>
+          <button type="button" className="button-ghost" onClick={() => downloadProject(project)}>
             Export (JSON)
           </button>
         )}
       </header>
-      <nav className="step-bar">
-        {steps.map((entry) => (
+      <nav className="stepper">
+        {steps.map((entry, entryIndex) => (
           <button
             key={entry.id}
             type="button"
+            className={entryIndex < currentStepIndex && isStepEnabled(entry.id) ? 'step-done' : undefined}
             aria-current={step === entry.id ? 'step' : undefined}
             disabled={isSolving || !isStepEnabled(entry.id)}
             title={isSolving ? solvingHint : undefined}
             onClick={() => goToStep(entry.id)}
           >
+            <span className="step-number" aria-hidden="true">
+              {entryIndex + 1}
+            </span>
             {entry.label}
           </button>
         ))}
       </nav>
       {saveError && (
-        <p role="alert" className={step === 'spin' ? 'save-error save-error-prominent' : 'save-error'}>
+        <p role="alert" className={step === 'spin' ? 'banner save-error save-error-prominent' : 'banner save-error'}>
           {saveErrorText}
         </p>
       )}
       <div hidden={step !== 'image'}>
         <ImageStep onImageReady={handleImageReady} onCropChange={handleCropChange} />
-        {hasImage && <p>A new photo creates a new project.</p>}
+        {hasImage && <p className="hint-text">A new photo creates a new project.</p>}
       </div>
       {hasImage && step === 'brush' && (
         <MaskBrush

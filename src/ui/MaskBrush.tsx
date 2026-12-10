@@ -148,48 +148,50 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
   }
 
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {tools.map((tool) => (
-          <button
-            key={tool.label}
-            type="button"
-            aria-pressed={toolValue === tool.value}
-            onClick={() => setToolValue(tool.value)}
-            style={{ fontWeight: toolValue === tool.value ? 700 : 400 }}
-          >
-            {tool.label}
-          </button>
-        ))}
-        <button type="button" onClick={handleReset}>
+    <section className="split-layout">
+      <div className="split-side card">
+        <div className="segmented">
+          {tools.map((tool) => (
+            <button
+              key={tool.label}
+              type="button"
+              aria-pressed={toolValue === tool.value}
+              onClick={() => setToolValue(tool.value)}
+            >
+              {tool.label}
+            </button>
+          ))}
+        </div>
+        <label>
+          <span>Brush size</span>
+          <input
+            type="range"
+            min={1}
+            max={Math.max(2, Math.round(resolution / 4))}
+            step={1}
+            value={brushRadius}
+            onChange={handleRadiusChange}
+          />
+        </label>
+        <p className="hint-text">Green: important (4x). Red: unimportant (0.25x). Eraser resets to normal.</p>
+        <button type="button" className="button-ghost" onClick={handleReset}>
           Reset all
         </button>
       </div>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span>Brush size</span>
-        <input
-          type="range"
-          min={1}
-          max={Math.max(2, Math.round(resolution / 4))}
-          step={1}
-          value={brushRadius}
-          onChange={handleRadiusChange}
-          style={{ flex: 1 }}
-        />
-      </label>
-      <canvas
-        ref={canvasRef}
-        width={resolution}
-        height={resolution}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
-        style={{ width: '100%', maxWidth: 640, aspectRatio: '1 / 1', touchAction: 'none', cursor: 'crosshair', alignSelf: 'center' }}
-      />
-      <p style={{ margin: 0, fontSize: 14 }}>
-        Green: important (4x). Red: unimportant (0.25x). Eraser resets to normal.
-      </p>
+      <div className="split-main">
+        <div className="canvas-frame">
+          <canvas
+            ref={canvasRef}
+            className="work-canvas brush-canvas"
+            width={resolution}
+            height={resolution}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            onPointerCancel={handlePointerEnd}
+          />
+        </div>
+      </div>
     </section>
   )
 }

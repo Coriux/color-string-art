@@ -221,99 +221,115 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
 
   const zoomShare = image && crop ? crop.size / Math.min(image.width, image.height) : 1
 
+  const hasCrop = image !== null && crop !== null
+
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span>Choose photo</span>
-        <input type="file" accept="image/*" disabled={isLoading} onChange={handleFileChange} />
-      </label>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <span>Or try a sample:</span>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {sampleImages.map((sample) => (
-            <div key={sample.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, width: thumbnailSize }}>
-              <button
-                type="button"
-                title={sample.title}
-                aria-label={sample.title}
-                disabled={isLoading}
-                onClick={() => handleSampleClick(sample)}
-                style={{ padding: 0, width: thumbnailSize, height: thumbnailSize, overflow: 'hidden', cursor: 'pointer' }}
-              >
-                <img
-                  src={sampleThumbnailUrl(sample)}
-                  alt=""
-                  width={thumbnailSize}
-                  height={thumbnailSize}
-                  style={{ display: 'block', objectFit: 'cover', width: '100%', height: '100%' }}
-                />
-              </button>
-              <button
-                type="button"
-                aria-label={`Example result: ${sample.title}`}
-                onClick={(event) => openPreview(sample, event.currentTarget)}
-                style={{ fontSize: 11, padding: '2px 0', cursor: 'pointer' }}
-              >
-                Example result
-              </button>
-            </div>
-          ))}
-        </div>
-        <p style={{ margin: 0, fontSize: 13 }}>
-          Sample photos: public domain / CC0 via Wikimedia Commons{' '}
-          <button type="button" aria-expanded={showCredits} onClick={() => setShowCredits((shown) => !shown)}>
-            Credits
-          </button>
-        </p>
-        {showCredits && (
-          <ul style={{ margin: 0, fontSize: 13 }}>
+    <section className={hasCrop ? 'split-layout' : 'step-panel'}>
+      <div className="split-side card">
+        <label>
+          <span>Choose photo</span>
+          <input type="file" accept="image/*" disabled={isLoading} onChange={handleFileChange} />
+        </label>
+        <div className="stack">
+          <span className="hint-text">Or try a sample:</span>
+          <div className="sample-grid">
             {sampleImages.map((sample) => (
-              <li key={sample.id}>
-                {sample.title} – {sample.author} – {sample.license} –{' '}
-                <a href={sample.sourceUrl} target="_blank" rel="noopener">
-                  Wikimedia Commons
-                </a>
-              </li>
+              <div key={sample.id} className="sample-item">
+                <button
+                  type="button"
+                  className="sample-thumbnail-button"
+                  title={sample.title}
+                  aria-label={sample.title}
+                  disabled={isLoading}
+                  onClick={() => handleSampleClick(sample)}
+                >
+                  <img
+                    className="sample-thumbnail"
+                    src={sampleThumbnailUrl(sample)}
+                    alt=""
+                    width={thumbnailSize}
+                    height={thumbnailSize}
+                  />
+                </button>
+                <button
+                  type="button"
+                  className="button-ghost sample-example-button"
+                  aria-label={`Example result: ${sample.title}`}
+                  onClick={(event) => openPreview(sample, event.currentTarget)}
+                >
+                  Example result
+                </button>
+              </div>
             ))}
-          </ul>
+          </div>
+          <p className="hint-text">
+            Sample photos: public domain / CC0 via Wikimedia Commons{' '}
+            <button
+              type="button"
+              className="button-ghost button-small"
+              aria-expanded={showCredits}
+              onClick={() => setShowCredits((shown) => !shown)}
+            >
+              Credits
+            </button>
+          </p>
+          {showCredits && (
+            <ul className="credits-list">
+              {sampleImages.map((sample) => (
+                <li key={sample.id}>
+                  {sample.title} – {sample.author} – {sample.license} –{' '}
+                  <a href={sample.sourceUrl} target="_blank" rel="noopener">
+                    Wikimedia Commons
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {previewSample && (
+          <SamplePreviewDialog
+            sample={previewSample}
+            thumbnailUrl={sampleThumbnailUrl(previewSample)}
+            onClose={closePreview}
+            onUsePhoto={usePreviewedSample}
+          />
+        )}
+        {isLoading && <p className="banner">Loading…</p>}
+        {errorMessage && (
+          <p role="alert" className="banner banner-danger">
+            {errorMessage}
+          </p>
+        )}
+        {hasCrop && (
+          <>
+            <label className="label-inline">
+              <span>Zoom</span>
+              <input
+                type="range"
+                min={minimumCropShare}
+                max={1}
+                step={0.01}
+                value={zoomShare}
+                onChange={handleZoomChange}
+              />
+            </label>
+            <p className="hint-text">Drag the circle; mouse wheel or slider zooms.</p>
+          </>
         )}
       </div>
-      {previewSample && (
-        <SamplePreviewDialog
-          sample={previewSample}
-          thumbnailUrl={sampleThumbnailUrl(previewSample)}
-          onClose={closePreview}
-          onUsePhoto={usePreviewedSample}
-        />
-      )}
-      {isLoading && <p>Loading…</p>}
-      {errorMessage && <p role="alert">{errorMessage}</p>}
-      {image && crop && (
-        <>
-          <canvas
-            ref={displayCanvasRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerEnd}
-            onPointerCancel={handlePointerEnd}
-            style={{ maxWidth: '100%', maxHeight: '70vh', touchAction: 'none', cursor: 'grab', alignSelf: 'center' }}
-          />
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>Zoom</span>
-            <input
-              type="range"
-              min={minimumCropShare}
-              max={1}
-              step={0.01}
-              value={zoomShare}
-              onChange={handleZoomChange}
-              style={{ flex: 1 }}
+      {hasCrop && (
+        <div className="split-main">
+          <div className="canvas-frame">
+            <canvas
+              ref={displayCanvasRef}
+              className="work-canvas crop-canvas"
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerEnd}
+              onPointerCancel={handlePointerEnd}
             />
-          </label>
-          <p style={{ margin: 0, fontSize: 14 }}>
-            Drag the circle; mouse wheel or slider zooms.
-          </p>
-        </>
+          </div>
+        </div>
       )}
     </section>
   )

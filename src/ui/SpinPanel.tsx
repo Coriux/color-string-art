@@ -35,7 +35,7 @@ export function SpinPanel({ project, getLatestProject, onProjectChange }: SpinPa
   const activeHash = activeSource.result.sequencesHash
 
   return (
-    <>
+    <div className="stack">
       {archivedHashes.length > 0 && (
         <label className="spin-sequence-select">
           Sequence:{' '}
@@ -56,7 +56,9 @@ export function SpinPanel({ project, getLatestProject, onProjectChange }: SpinPa
         </label>
       )}
       {activeSource.threadsMayDiffer && (
-        <p role="alert">Colors were changed after this computation – color names may differ.</p>
+        <p role="alert" className="banner banner-warning">
+          Colors were changed after this computation – color names may differ.
+        </p>
       )}
       <SpinMode
         key={activeHash}
@@ -65,6 +67,6 @@ export function SpinPanel({ project, getLatestProject, onProjectChange }: SpinPa
         getLatestProject={getLatestProject}
         onProjectChange={onProjectChange}
       />
-    </>
+    </div>
   )
 }

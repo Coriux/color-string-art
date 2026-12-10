@@ -65,77 +65,63 @@ export function SamplePreviewDialog({ sample, thumbnailUrl, onClose, onUsePhoto 
 
   return (
     <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-        zIndex: 10,
-      }}
+      className="dialog-backdrop"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
       <div
         ref={dialogRef}
+        className="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        style={{
-          background: '#ffffff',
-          color: '#111111',
-          maxWidth: 720,
-          width: '100%',
-          maxHeight: '100%',
-          overflow: 'auto',
-          padding: 16,
-          borderRadius: 8,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-        }}
       >
-        <h2 id={titleId} style={{ margin: 0, fontSize: 18 }}>
+        <h2 id={titleId} className="dialog-title">
           Example result: {sample.title}
         </h2>
-        {!stats && !hasFailed && <p style={{ margin: 0 }}>Loading example…</p>}
-        {hasFailed && <p role="alert" style={{ margin: 0 }}>{previewErrorText}</p>}
+        {!stats && !hasFailed && <p className="hint-text">Loading example…</p>}
+        {hasFailed && (
+          <p role="alert" className="banner banner-danger">
+            {previewErrorText}
+          </p>
+        )}
         {stats && (
           <>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
-              <img src={thumbnailUrl} alt={`Original photo: ${sample.title}`} width={120} height={120} style={{ objectFit: 'cover' }} />
+            <div className="dialog-images">
               <img
+                className="dialog-original"
+                src={thumbnailUrl}
+                alt={`Original photo: ${sample.title}`}
+                width={120}
+                height={120}
+              />
+              <img
+                className="dialog-result"
                 src={samplePreviewImageUrl(sample)}
                 alt={`Precomputed string art preview: ${sample.title}`}
-                style={{ width: '100%', maxWidth: 480, aspectRatio: '1 / 1', flex: '1 1 280px' }}
               />
             </div>
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <ul className="dialog-palette">
               {stats.palette.map((thread, layer) => (
-                <li key={thread.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span
-                    aria-hidden="true"
-                    style={{ width: 16, height: 16, background: thread.hex, border: '1px solid #888888', display: 'inline-block' }}
-                  />
+                <li key={thread.id}>
+                  <span className="swatch" aria-hidden="true" style={{ background: thread.hex }} />
                   <span>{thread.name}</span>
-                  <span style={{ marginLeft: 'auto' }}>{formatMeters(stats.metersPerLayer[layer])}</span>
+                  <span className="dialog-palette-meters">{formatMeters(stats.metersPerLayer[layer])}</span>
                 </li>
               ))}
             </ul>
-            <p style={{ margin: 0 }}>Total: {formatMeters(totalMeters)}</p>
-            <p style={{ margin: 0 }}>Mean coverage: {(stats.meanCoverage * 100).toFixed(1)} %</p>
-            <p style={{ margin: 0, fontSize: 13 }}>
+            <p>Total: {formatMeters(totalMeters)}</p>
+            <p className="stat-line">Mean coverage: {(stats.meanCoverage * 100).toFixed(1)} %</p>
+            <p className="hint-text">
               Precomputed with default settings: auto palette (4 colors), 3,000 m budget, 288 pins.
             </p>
           </>
         )}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" onClick={onUsePhoto}>
+        <div className="dialog-actions">
+          <button type="button" className="button-primary" onClick={onUsePhoto}>
             Use this photo
           </button>
           <button type="button" onClick={onClose}>

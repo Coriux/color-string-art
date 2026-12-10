@@ -163,21 +163,28 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
   return (
     <section className="spin-mode">
       {showWarning && (
-        <p role="alert" className="spin-warning">
+        <p role="alert" className="banner banner-warning spin-warning">
           No English voice available – announcements may be missing. The display still works.
         </p>
       )}
       <header className="spin-header">
         <h2>
+          {shownStep && (
+            <span
+              className="swatch"
+              aria-hidden="true"
+              style={{ background: threads[shownStep.layer]?.hex ?? missingThreadHex }}
+            />
+          )}
           Color {layerRank}/{nonEmptyLayers.length}: {shownStep ? layerName(threads, shownStep.layer) : ''}
         </h2>
-        <p>Step {stepProgress}</p>
+        <p className="spin-step-progress">Step {stepProgress}</p>
       </header>
       {state.awaitingColorConfirm && upcomingStep && (
         <div role="status" className="spin-color-banner">
           <strong>{announce(upcomingStep, 'long')}</strong>
-          <p>Enter = confirm</p>
-          <button type="button" onClick={() => dispatch({ type: 'confirmColor' })}>
+          <p className="spin-color-banner-hint">Enter = confirm</p>
+          <button type="button" className="button-primary" onClick={() => dispatch({ type: 'confirmColor' })}>
             Confirm color change
           </button>
         </div>
@@ -188,13 +195,12 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
         tabIndex={-1}
         aria-label="Next step"
         onClick={() => dispatch({ type: 'next' })}
-        style={{ cursor: 'pointer', textAlign: 'center', padding: '2rem' }}
       >
         {shownStep ? (
           <>
-            <p style={{ fontSize: '8rem', margin: 0 }}>{shownStep.kind === 'wrap' ? shownStep.pinLabel : shownStep.startPinLabel}</p>
-            <p style={{ fontSize: '2rem', margin: 0 }}>{shownStep.kind === 'wrap' ? directionText[shownStep.direction] : 'Start pin'}</p>
-            {isFinished && state.position > 0 && <p style={{ fontSize: '2rem', margin: 0 }}>Done – all colors strung.</p>}
+            <p className="spin-pin-number">{shownStep.kind === 'wrap' ? shownStep.pinLabel : shownStep.startPinLabel}</p>
+            <p className="spin-direction">{shownStep.kind === 'wrap' ? directionText[shownStep.direction] : 'Start pin'}</p>
+            {isFinished && state.position > 0 && <p className="spin-done">Done – all colors strung.</p>}
           </>
         ) : null}
       </div>
@@ -202,7 +208,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
         <button type="button" onClick={() => dispatch({ type: 'back' })}>
           Back
         </button>
-        <button type="button" onClick={() => dispatch({ type: 'next' })}>
+        <button type="button" className="button-primary" onClick={() => dispatch({ type: 'next' })}>
           Next
         </button>
         <button type="button" onClick={() => dispatch({ type: 'pause' })}>
@@ -259,6 +265,20 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
           />
         </label>
       </div>
+      <p className="spin-hints">
+        <span>
+          <kbd>Space</kbd> next
+        </span>
+        <span>
+          <kbd>←</kbd> back
+        </span>
+        <span>
+          <kbd>B</kbd> bookmark
+        </span>
+        <span>
+          <kbd>P</kbd> pause
+        </span>
+      </p>
       {state.bookmarks.length > 0 && (
         <ul className="spin-bookmarks">
           {state.bookmarks.map((bookmark) => {
@@ -267,7 +287,7 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
               <li key={bookmark}>
                 Step {bookmark}
                 {bookmarkStep?.kind === 'wrap' ? `, pin ${bookmarkStep.pinLabel}` : ''}{' '}
-                <button type="button" onClick={() => dispatch({ type: 'jumpTo', position: bookmark })}>
+                <button type="button" className="button-small" onClick={() => dispatch({ type: 'jumpTo', position: bookmark })}>
                   Jump
                 </button>
               </li>
@@ -275,12 +295,12 @@ export function SpinMode({ project, source, getLatestProject, onProjectChange }:
           })}
         </ul>
       )}
-      <canvas ref={canvasRef} aria-label="Strung so far" width={previewResolution} height={previewResolution} />
-      <p>
-        <button type="button" onClick={() => downloadProject(project)}>
+      <div className="spin-preview">
+        <canvas ref={canvasRef} aria-label="Strung so far" width={previewResolution} height={previewResolution} />
+        <button type="button" className="button-ghost" onClick={() => downloadProject(project)}>
           Export backup
         </button>
-      </p>
+      </div>
     </section>
   )
 }

@@ -41,10 +41,14 @@ export function ColorField({ label, hex, onChange }: ColorFieldProps) {
         onChange={(event) => handleTextChange(event.target.value)}
         onBlur={() => setDraft(null)}
       />
-      <button type="button" onClick={() => setIsPipetteOpen((open) => !open)}>
+      <button type="button" className="button-small" onClick={() => setIsPipetteOpen((open) => !open)}>
         Pipette
       </button>
-      {isInvalid && <span role="alert">Invalid color value</span>}
+      {isInvalid && (
+        <span role="alert" className="banner banner-danger">
+          Invalid color value
+        </span>
+      )}
       {isPipetteOpen && <Pipette onPick={handleValue} />}
     </div>
   )
