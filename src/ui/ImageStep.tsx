@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent } from 'react'
 import { fitWithin, flattenOnWhite } from '../domain/imageInput.ts'
 import type { CropSquare } from '../domain/imageInput.ts'
+import { SamplePreviewDialog } from './SamplePreviewDialog.tsx'
 import { sampleImages } from './samples.ts'
 import type { SampleImage } from './samples.ts'
 
@@ -54,6 +55,8 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [showCredits, setShowCredits] = useState(false)
+  const [previewSample, setPreviewSample] = useState<SampleImage | null>(null)
+  const previewOpenerRef = useRef<HTMLElement | null>(null)
   const displayCanvasRef = useRef<HTMLCanvasElement>(null)
   const dragRef = useRef<{ pointerX: number; pointerY: number; crop: CropSquare } | null>(null)
   const cropRef = useRef<CropSquare | null>(null)
@@ -123,6 +126,24 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
       const blob = await response.blob()
       await loadImageFile(new File([blob], `${sample.title}.jpg`, { type: blob.type || 'image/jpeg' }))
     }, sampleErrorText)
+
+  const openPreview = (sample: SampleImage, opener: HTMLElement) => {
+    previewOpenerRef.current = opener
+    setPreviewSample(sample)
+  }
+
+  const closePreview = () => {
+    setPreviewSample(null)
+    previewOpenerRef.current?.focus()
+  }
+
+  const usePreviewedSample = () => {
+    if (!previewSample) return
+    const sample = previewSample
+    setPreviewSample(null)
+    previewOpenerRef.current?.focus()
+    void handleSampleClick(sample)
+  }
 
   useEffect(() => {
     const display = displayCanvasRef.current
@@ -210,23 +231,32 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
         <span>Or try a sample:</span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {sampleImages.map((sample) => (
-            <button
-              key={sample.id}
-              type="button"
-              title={sample.title}
-              aria-label={sample.title}
-              disabled={isLoading}
-              onClick={() => handleSampleClick(sample)}
-              style={{ padding: 0, width: thumbnailSize, height: thumbnailSize, overflow: 'hidden', cursor: 'pointer' }}
-            >
-              <img
-                src={sampleThumbnailUrl(sample)}
-                alt=""
-                width={thumbnailSize}
-                height={thumbnailSize}
-                style={{ display: 'block', objectFit: 'cover', width: '100%', height: '100%' }}
-              />
-            </button>
+            <div key={sample.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, width: thumbnailSize }}>
+              <button
+                type="button"
+                title={sample.title}
+                aria-label={sample.title}
+                disabled={isLoading}
+                onClick={() => handleSampleClick(sample)}
+                style={{ padding: 0, width: thumbnailSize, height: thumbnailSize, overflow: 'hidden', cursor: 'pointer' }}
+              >
+                <img
+                  src={sampleThumbnailUrl(sample)}
+                  alt=""
+                  width={thumbnailSize}
+                  height={thumbnailSize}
+                  style={{ display: 'block', objectFit: 'cover', width: '100%', height: '100%' }}
+                />
+              </button>
+              <button
+                type="button"
+                aria-label={`Example result: ${sample.title}`}
+                onClick={(event) => openPreview(sample, event.currentTarget)}
+                style={{ fontSize: 11, padding: '2px 0', cursor: 'pointer' }}
+              >
+                Example result
+              </button>
+            </div>
           ))}
         </div>
         <p style={{ margin: 0, fontSize: 13 }}>
@@ -248,6 +278,14 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
           </ul>
         )}
       </div>
+      {previewSample && (
+        <SamplePreviewDialog
+          sample={previewSample}
+          thumbnailUrl={sampleThumbnailUrl(previewSample)}
+          onClose={closePreview}
+          onUsePhoto={usePreviewedSample}
+        />
+      )}
       {isLoading && <p>Loading…</p>}
       {errorMessage && <p role="alert">{errorMessage}</p>}
       {image && crop && (

@@ -6,6 +6,7 @@ import { hexToLinearRgb, srgbToLinear } from '../src/engine/color.ts'
 import { sortLightToDark } from '../src/engine/palette.ts'
 import { renderPreview } from '../src/engine/preview.ts'
 import { solve } from '../src/engine/solver.ts'
+import { writePixelsAsPng } from './previewImage.ts'
 import type { ErrorMetric, FrameConfig } from '../src/engine/types.ts'
 
 const frame: FrameConfig = {
@@ -62,11 +63,7 @@ async function main(): Promise<void> {
     })
     const seconds = (performance.now() - startedAt) / 1000
     const pixels = renderPreview(result.sequences, layerColors, background, frame, previewResolution)
-    await sharp(Buffer.from(pixels.buffer), {
-      raw: { width: previewResolution, height: previewResolution, channels: 4 },
-    })
-      .png()
-      .toFile(`fixture-out/${metric}.png`)
+    await writePixelsAsPng(pixels, previewResolution, `fixture-out/${metric}.png`)
     console.log(`\nMetric ${metric}`)
     threads.forEach((thread, layer) => {
       console.log(
