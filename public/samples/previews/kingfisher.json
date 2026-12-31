@@ -1,6 +1,11 @@
 {
   "palette": [
     {
+      "id": "orange",
+      "name": "Orange",
+      "hex": "#F07800"
+    },
+    {
       "id": "rot",
       "name": "Red",
       "hex": "#C8102E"
@@ -14,31 +19,26 @@
       "id": "braun",
       "name": "Brown",
       "hex": "#6B4226"
-    },
-    {
-      "id": "schwarz",
-      "name": "Black",
-      "hex": "#151515"
     }
   ],
   "linesPerLayer": [
-    787,
-    1,
-    648,
-    1749
+    834,
+    294,
+    82,
+    2700
   ],
   "metersPerLayer": [
-    389.9,
-    0.4,
-    293.3,
-    925.8
+    439.8,
+    140.9,
+    45.5,
+    1449.4
   ],
-  "meanCoverage": 0.659,
+  "meanCoverage": 0.742,
   "stoppedBecause": "noGain",
-  "runtimeSeconds": 36.6,
+  "runtimeSeconds": 34.1,
   "settings": {
     "colors": 4,
-    "budgetMeters": 3000,
+    "budgetMeters": 5000,
     "metric": "linearRgb",
     "pins": 288
   }

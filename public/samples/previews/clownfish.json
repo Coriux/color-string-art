@@ -1,44 +1,44 @@
 {
   "palette": [
     {
+      "id": "gelb",
+      "name": "Yellow",
+      "hex": "#F7D200"
+    },
+    {
       "id": "goldgelb",
       "name": "Golden yellow",
       "hex": "#F2B200"
     },
     {
-      "id": "tuerkis",
-      "name": "Turquoise",
-      "hex": "#00A3A6"
+      "id": "grasgruen",
+      "name": "Grass green",
+      "hex": "#3A9A3A"
     },
     {
       "id": "dunkelgruen",
       "name": "Dark green",
       "hex": "#1E4D2B"
-    },
-    {
-      "id": "schwarz",
-      "name": "Black",
-      "hex": "#151515"
     }
   ],
   "linesPerLayer": [
-    638,
-    675,
-    1077,
-    2056
+    1101,
+    877,
+    253,
+    2093
   ],
   "metersPerLayer": [
-    309,
-    294.8,
-    488.3,
-    1010
+    559.2,
+    459.8,
+    98.1,
+    1028.1
   ],
-  "meanCoverage": 0.736,
+  "meanCoverage": 0.733,
   "stoppedBecause": "noGain",
-  "runtimeSeconds": 60.7,
+  "runtimeSeconds": 39.3,
   "settings": {
     "colors": 4,
-    "budgetMeters": 3000,
+    "budgetMeters": 5000,
     "metric": "linearRgb",
     "pins": 288
   }
