@@ -5,13 +5,18 @@ import { defaultThreadLibrary } from '../../src/domain/threadLibrary.ts'
 import type { SolveResult } from '../../src/engine/solver.ts'
 import { buildSpinSteps } from '../../src/domain/spinSteps.ts'
 import { neutralAdjustments } from '../../src/domain/imageAdjustments.ts'
+import { segmentLengthMm } from '../../src/engine/geometry.ts'
+import { meanCoverageOf } from '../../src/engine/layerStack.ts'
+import { truncateResult } from '../../src/domain/threadLength.ts'
 import {
+  fullSolveOf,
   hasSecondaryInputChanged,
   hashSequences,
   isResultCurrent,
   parseProject,
   serializeProject,
   withNewResult,
+  withThreadLength,
   type Project,
 } from '../../src/domain/project.ts'
 
@@ -418,5 +423,133 @@ describe('hasSecondaryInputChanged', () => {
     const project = current()
     const broken = { ...project, result: { ...project.result!, secondaryInputFingerprint: 5 } }
     expect(() => parseProject(JSON.stringify(broken))).toThrow(/secondaryInputFingerprint/)
+  })
+})
+
+describe('thread length after computing', () => {
+  const fullSequences: LayerSequence[] = [
+    {
+      start: { pin: 3, direction: 'cw' },
+      steps: [
+        { pin: 40, direction: 'ccw' },
+        { pin: 90, direction: 'cw' },
+        { pin: 160, direction: 'cw' },
+      ],
+    },
+    {
+      start: { pin: 100, direction: 'cw' },
+      steps: [
+        { pin: 200, direction: 'cw' },
+        { pin: 20, direction: 'ccw' },
+      ],
+    },
+  ]
+  const lineOrder = [0, 1, 0, 1, 0]
+  const fullSolve = (): SolveResult => ({
+    sequences: fullSequences,
+    linesPerLayer: [3, 2],
+    metersPerLayer: [1.2, 0.8],
+    meanCoverage: 0.3,
+    lineOrder,
+    stoppedBecause: 'budget',
+  })
+  const frame = buildProject().frame
+  const weights = new Float32Array(frame.simResolution * frame.simResolution).fill(1)
+  const solvedProject = (): Project =>
+    withNewResult({ ...buildProject(), result: undefined, progressBySequencesHash: {} }, fullSolve())
+  const firstThreeLinesMeters =
+    (segmentLengthMm(fullSequences[0].start, fullSequences[0].steps[0], frame) +
+      segmentLengthMm(fullSequences[1].start, fullSequences[1].steps[0], frame) +
+      segmentLengthMm(fullSequences[0].steps[0], fullSequences[0].steps[1], frame)) /
+      1000 +
+    0.001
+  const shorterSequences: LayerSequence[] = [
+    { start: fullSequences[0].start, steps: fullSequences[0].steps.slice(0, 2) },
+    { start: fullSequences[1].start, steps: fullSequences[1].steps.slice(0, 1) },
+  ]
+
+  it('stores the full solve next to the active sequences after computing', () => {
+    const result = solvedProject().result!
+    expect(result.sequences).toEqual(fullSequences)
+    expect(result.fullSequences).toEqual(fullSequences)
+    expect(result.lineOrder).toEqual(lineOrder)
+    expect(result.fullMeters).toBe(truncateResult({ sequences: fullSequences, lineOrder }, Infinity, frame).totalMeters)
+    expect(fullSolveOf(result)).toEqual({ sequences: fullSequences, lineOrder })
+  })
+
+  it('activates a shorter prefix and keeps the full solve and the input snapshot', () => {
+    const solved = solvedProject()
+    const shorter = withThreadLength(solved, firstThreeLinesMeters, weights)
+    const result = shorter.result!
+    expect(result.sequences).toEqual(shorterSequences)
+    expect(result.linesPerLayer).toEqual([2, 1])
+    expect(result.metersPerLayer.reduce((sum, meters) => sum + meters, 0)).toBeLessThanOrEqual(firstThreeLinesMeters)
+    expect(result.sequencesHash).toBe(hashSequences(shorterSequences))
+    expect(result.meanCoverage).toBe(meanCoverageOf(shorterSequences, frame, weights))
+    expect(result.fullSequences).toEqual(fullSequences)
+    expect(result.lineOrder).toEqual(lineOrder)
+    expect(result.fullMeters).toBe(solved.result!.fullMeters)
+    expect(result.inputFingerprint).toBe(solved.result!.inputFingerprint)
+    expect(result.secondaryInputFingerprint).toBe(solved.result!.secondaryInputFingerprint)
+    expect(result.inputThreads).toEqual(solved.result!.inputThreads)
+    expect(result.inputFrame).toEqual(solved.result!.inputFrame)
+    expect(isResultCurrent(shorter)).toBe(true)
+    expect(hasSecondaryInputChanged(shorter)).toBe(false)
+  })
+
+  it('archives a sequence with stringing progress and brings its progress back at full length', () => {
+    const solved = solvedProject()
+    const fullHash = solved.result!.sequencesHash
+    const withProgress = { ...solved, progressBySequencesHash: { [fullHash]: { position: 2, bookmarks: [], blockSize: 1, tempoMs: 800 } } }
+    const shorter = withThreadLength(withProgress, firstThreeLinesMeters, weights)
+    expect(shorter.archivedResults[fullHash].result.sequences).toEqual(fullSequences)
+    expect(shorter.progressBySequencesHash[fullHash].position).toBe(2)
+    const restored = withThreadLength(shorter, Infinity, weights)
+    expect(restored.result!.sequencesHash).toBe(fullHash)
+    expect(restored.result!.sequences).toEqual(fullSequences)
+    expect(restored.result!.linesPerLayer).toEqual([3, 2])
+    expect(restored.progressBySequencesHash[fullHash].position).toBe(2)
+  })
+
+  it('does not archive a shorter sequence without progress', () => {
+    const shorter = withThreadLength(solvedProject(), firstThreeLinesMeters, weights)
+    expect(withThreadLength(shorter, Infinity, weights).archivedResults).toEqual({})
+  })
+
+  it('leaves results without a stored full solve unchanged', () => {
+    const legacy = buildProject()
+    expect(fullSolveOf(legacy.result!)).toBeUndefined()
+    expect(withThreadLength(legacy, 1, weights)).toBe(legacy)
+    const empty = { ...buildProject(), result: undefined }
+    expect(withThreadLength(empty, 1, weights)).toBe(empty)
+  })
+
+  it('round trips the full solve through serialize and parse', () => {
+    const shorter = withThreadLength(solvedProject(), firstThreeLinesMeters, weights)
+    expect(parseProject(serializeProject(shorter))).toEqual(shorter)
+  })
+
+  it('rejects an inconsistent full solve with English errors', () => {
+    const result = withThreadLength(solvedProject(), firstThreeLinesMeters, weights).result!
+    const parseResult = (changes: Record<string, unknown>) =>
+      parseProject(JSON.stringify({ ...buildProject(), result: { ...result, ...changes } }))
+    const lineOrderMessage = 'Invalid project file: result.lineOrder is missing or invalid.'
+    const fullSequencesMessage = 'Invalid project file: result.fullSequences is missing or invalid.'
+    expect(() => parseResult({ fullSequences: undefined })).toThrow(fullSequencesMessage)
+    expect(() => parseResult({ lineOrder: undefined })).toThrow(lineOrderMessage)
+    expect(() => parseResult({ lineOrder: [0, 0, 0, 1, 0] })).toThrow(lineOrderMessage)
+    expect(() => parseResult({ lineOrder: [0, 1, 0, 1, 2] })).toThrow(lineOrderMessage)
+    expect(() => parseResult({ lineOrder: [0, 1, 0, 1, 0.5] })).toThrow(lineOrderMessage)
+    expect(() => parseResult({ lineOrder: 'x' })).toThrow(lineOrderMessage)
+    const badPin = [fullSequences[0], { ...fullSequences[1], steps: [{ pin: -4, direction: 'cw' }, fullSequences[1].steps[1]] }]
+    expect(() => parseResult({ fullSequences: badPin })).toThrow(fullSequencesMessage)
+    expect(() => parseResult({ sequences: [shorterSequences[0], { start: { pin: 101, direction: 'cw' }, steps: [] }] })).toThrow(fullSequencesMessage)
+    expect(() => parseResult({ sequences: [{ ...shorterSequences[0], steps: [{ pin: 41, direction: 'ccw' }] }, shorterSequences[1]] })).toThrow(fullSequencesMessage)
+    expect(() => parseResult({ fullMeters: -1 })).toThrow('Invalid project file: result.fullMeters is missing or invalid.')
+    expect(() => parseResult({ fullMeters: 'long' })).toThrow('Invalid project file: result.fullMeters is missing or invalid.')
+    const archived = { result: { ...result, lineOrder: [1] }, threads: buildProject().threads, frame, archivedAt: 'x' }
+    expect(() => parseProject(JSON.stringify({ ...buildProject(), archivedResults: { abc: archived } }))).toThrow(
+      'Invalid project file: archivedResults.result.lineOrder is missing or invalid.',
+    )
   })
 })

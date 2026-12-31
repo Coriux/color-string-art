@@ -3,6 +3,9 @@ import type { SolveResult } from '../engine/solver.ts'
 import type { PinNumbering } from './pinNumbering.ts'
 import { areAdjustmentsValid, isNeutralAdjustments, neutralAdjustments } from './imageAdjustments.ts'
 import type { ImageAdjustments } from './imageAdjustments.ts'
+import { meanCoverageOf } from '../engine/layerStack.ts'
+import { truncateResult } from './threadLength.ts'
+import type { FullSolve } from './threadLength.ts'
 
 export interface SpinProgress {
   position: number
@@ -17,6 +20,9 @@ export interface ProjectResult {
   metersPerLayer: number[]
   meanCoverage: number
   sequencesHash: string
+  fullSequences?: LayerSequence[]
+  lineOrder?: number[]
+  fullMeters?: number
   inputFingerprint?: string
   secondaryInputFingerprint?: string
   inputThreads?: Thread[]
@@ -157,6 +163,35 @@ const validateThreads = (threads: unknown, prefix: string): Thread[] => {
   return threads as Thread[]
 }
 
+const isPrefixOf = (active: LayerSequence, full: LayerSequence): boolean =>
+  active.start.pin === full.start.pin &&
+  active.start.direction === full.start.direction &&
+  active.steps.length <= full.steps.length &&
+  active.steps.every((step, index) => step.pin === full.steps[index].pin && step.direction === full.steps[index].direction)
+
+const isLineOrderOf = (lineOrder: unknown, fullSequences: LayerSequence[]): boolean => {
+  if (!Array.isArray(lineOrder)) return false
+  const counts = new Array<number>(fullSequences.length).fill(0)
+  for (const layer of lineOrder) {
+    if (!Number.isInteger(layer) || layer < 0 || layer >= fullSequences.length) return false
+    counts[layer]++
+  }
+  return counts.every((count, layer) => count === fullSequences[layer].steps.length)
+}
+
+const validateFullSolve = (fields: JsonObject, pinLimit: number | undefined, prefix: string): void => {
+  requireField(fields.fullMeters === undefined || (isFiniteNumber(fields.fullMeters) && fields.fullMeters >= 0), `${prefix}.fullMeters`)
+  if (fields.fullSequences === undefined && fields.lineOrder === undefined) return
+  const active = fields.sequences as LayerSequence[]
+  requireField(
+    validateSequences(fields.fullSequences, pinLimit) &&
+      (fields.fullSequences as LayerSequence[]).length === active.length &&
+      active.every((sequence, layer) => isPrefixOf(sequence, (fields.fullSequences as LayerSequence[])[layer])),
+    `${prefix}.fullSequences`,
+  )
+  requireField(isLineOrderOf(fields.lineOrder, fields.fullSequences as LayerSequence[]), `${prefix}.lineOrder`)
+}
+
 const validateResult = (result: unknown, enforcePinLimit: boolean, prefix: string): ProjectResult => {
   requireField(isObject(result), prefix)
   const fields = result as JsonObject
@@ -169,6 +204,7 @@ const validateResult = (result: unknown, enforcePinLimit: boolean, prefix: strin
   requireField(isFiniteNumber(fields.meanCoverage), `${prefix}.meanCoverage`)
   requireField(isNonEmptyString(fields.sequencesHash), `${prefix}.sequencesHash`)
   requireField(fields.secondaryInputFingerprint === undefined || isNonEmptyString(fields.secondaryInputFingerprint), `${prefix}.secondaryInputFingerprint`)
+  validateFullSolve(fields, pinLimit, prefix)
   return fields as unknown as ProjectResult
 }
 
@@ -299,6 +335,7 @@ const archiveCurrentResult = (project: Project, nextHash: string): Record<string
 
 export const withNewResult = (project: Project, result: SolveResult): Project => {
   const sequencesHash = hashSequences(result.sequences)
+  const fullSolve: FullSolve = { sequences: result.sequences, lineOrder: result.lineOrder }
   return {
     ...project,
     result: {
@@ -307,10 +344,42 @@ export const withNewResult = (project: Project, result: SolveResult): Project =>
       metersPerLayer: result.metersPerLayer,
       meanCoverage: result.meanCoverage,
       sequencesHash,
+      fullSequences: result.sequences,
+      lineOrder: result.lineOrder,
+      fullMeters: truncateResult(fullSolve, Infinity, project.frame).totalMeters,
       inputFingerprint: resultInputFingerprint(project),
       secondaryInputFingerprint: secondaryInputFingerprint(project),
       inputThreads: project.threads,
       inputFrame: project.frame,
+    },
+    progressBySequencesHash: { ...project.progressBySequencesHash },
+    archivedResults: archiveCurrentResult(project, sequencesHash),
+  }
+}
+
+export const fullSolveOf = (result: ProjectResult): FullSolve | undefined =>
+  result.fullSequences !== undefined && result.lineOrder !== undefined
+    ? { sequences: result.fullSequences, lineOrder: result.lineOrder }
+    : undefined
+
+export const resultFrame = (project: Project): FrameConfig => project.result?.inputFrame ?? project.frame
+
+export const withThreadLength = (project: Project, meters: number, weights: Float32Array): Project => {
+  const previous = project.result
+  const fullSolve = previous === undefined ? undefined : fullSolveOf(previous)
+  if (previous === undefined || fullSolve === undefined) return project
+  const frame = resultFrame(project)
+  const truncated = truncateResult(fullSolve, meters, frame)
+  const sequencesHash = hashSequences(truncated.sequences)
+  return {
+    ...project,
+    result: {
+      ...previous,
+      sequences: truncated.sequences,
+      linesPerLayer: truncated.linesPerLayer,
+      metersPerLayer: truncated.metersPerLayer,
+      meanCoverage: meanCoverageOf(truncated.sequences, frame, weights),
+      sequencesHash,
     },
     progressBySequencesHash: { ...project.progressBySequencesHash },
     archivedResults: archiveCurrentResult(project, sequencesHash),
