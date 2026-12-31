@@ -12,7 +12,7 @@ import { decodeWeightsPng } from './weightsPng.ts'
 export const defaultFrame: FrameConfig = {
   pinCount: 288,
   hoopDiameterMm: 630,
-  nailDiameterMm: 1.5,
+  nailDiameterMm: 2,
   threadDiameterMm: 0.22,
   minPinGap: 20,
   simResolution: 400,

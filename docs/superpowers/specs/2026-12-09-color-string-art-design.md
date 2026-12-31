@@ -40,7 +40,7 @@ Erfolg = Chris hängt ein farbiges Fadenbild an die Wand, das so aussieht wie di
 | Pins | 288 (Abstand ≈ 6,9 mm) |
 | Untergrund | weißer Karton hinter den Fäden → Weiß kostet keinen Faden |
 | Garn | Kone Overlockgarn 40/2 (120), Polyester, ≈ 0,22 mm Ø, 4.570 m je Kone |
-| Nageldurchmesser | Default 1,5 mm (einstellbar; Chris misst nach) |
+| Nageldurchmesser | Default 2 mm (Drahtstift DIN 1152, 2 × 40 mm; einstellbar) |
 | Pin-Nummerierung | einstellbar: Start 0 oder 1, Lage von Pin 0, Zählrichtung |
 | Erwarteter Garnbedarf | 3–6 km gesamt, verteilt auf mehrere Farben |
 

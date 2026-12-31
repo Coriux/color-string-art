@@ -12,7 +12,7 @@ import type { ErrorMetric, FrameConfig } from '../src/engine/types.ts'
 const frame: FrameConfig = {
   pinCount: 288,
   hoopDiameterMm: 630,
-  nailDiameterMm: 1.5,
+  nailDiameterMm: 2,
   threadDiameterMm: 0.22,
   minPinGap: 20,
   simResolution: 400,
