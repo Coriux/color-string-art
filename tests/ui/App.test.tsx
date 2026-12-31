@@ -110,6 +110,7 @@ describe('App save errors', () => {
 
 describe('App steps', () => {
   it('places the Adjust step between Image and Brush', async () => {
+    storageMock.loadProject.mockResolvedValueOnce(undefined)
     storageMock.loadProject.mockResolvedValue(buildProject())
     await importFile(buildProject())
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rim' })).toBeTruthy())
