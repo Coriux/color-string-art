@@ -4,6 +4,7 @@ import { defaultPinNumbering } from '../../src/domain/pinNumbering.ts'
 import { defaultThreadLibrary } from '../../src/domain/threadLibrary.ts'
 import type { SolveResult } from '../../src/engine/solver.ts'
 import { buildSpinSteps } from '../../src/domain/spinSteps.ts'
+import { neutralAdjustments } from '../../src/domain/imageAdjustments.ts'
 import {
   hasSecondaryInputChanged,
   hashSequences,
@@ -64,6 +65,8 @@ const buildProject = (): Project => ({
   metric: defaultErrorMetric,
   totalBudgetMeters: 500,
   layerBudgetMeters: [100, undefined, 50],
+  adjustments: { ...neutralAdjustments },
+  focusMode: false,
   result: {
     sequences: sequencesA,
     linesPerLayer: [2],
@@ -103,6 +106,30 @@ describe('parseProject validation', () => {
     expect(parsed.layerBudgetMeters).toEqual([])
     expect(parsed.progressBySequencesHash).toEqual({})
     expect(parsed.archivedResults).toEqual({})
+  })
+
+  it('defaults missing adjustments and focus mode for older projects', () => {
+    const { adjustments: _adjustments, focusMode: _focusMode, ...rest } = buildProject()
+    const parsed = parseProject(JSON.stringify(rest))
+    expect(parsed.adjustments).toEqual(neutralAdjustments)
+    expect(parsed.focusMode).toBe(false)
+  })
+
+  it('keeps valid adjustments and focus mode', () => {
+    const adjustments = { enabled: true, brightness: -10, contrast: 40, saturation: 60, whitePoint: 85, blackPoint: 5 }
+    const parsed = parseWith({ adjustments, focusMode: true })
+    expect(parsed.adjustments).toEqual(adjustments)
+    expect(parsed.focusMode).toBe(true)
+  })
+
+  it('rejects invalid adjustments and focus mode with English errors', () => {
+    const message = 'Invalid project file: adjustments is missing or invalid.'
+    expect(() => parseWith({ adjustments: 'strong' })).toThrow(message)
+    expect(() => parseWith({ adjustments: { ...neutralAdjustments, enabled: 'yes' } })).toThrow(message)
+    expect(() => parseWith({ adjustments: { ...neutralAdjustments, contrast: 150 } })).toThrow(message)
+    expect(() => parseWith({ adjustments: { ...neutralAdjustments, saturation: Number.NaN } })).toThrow(message)
+    expect(() => parseWith({ adjustments: { ...neutralAdjustments, whitePoint: 55, blackPoint: 50 } })).toThrow(message)
+    expect(() => parseWith({ focusMode: 1 })).toThrow('Invalid project file: focusMode is missing or invalid.')
   })
 
   it('names the invalid field in a message', () => {
@@ -365,6 +392,20 @@ describe('hasSecondaryInputChanged', () => {
     expect(hasSecondaryInputChanged({ ...project, metric: project.metric === 'oklab' ? 'linearRgb' : 'oklab' })).toBe(true)
     expect(hasSecondaryInputChanged({ ...project, totalBudgetMeters: project.totalBudgetMeters + 1 })).toBe(true)
     expect(hasSecondaryInputChanged({ ...project, layerBudgetMeters: [123] })).toBe(true)
+  })
+
+  it('detects enabled adjustments and focus mode changes', () => {
+    const project = current()
+    expect(hasSecondaryInputChanged({ ...project, adjustments: { ...neutralAdjustments, enabled: true, whitePoint: 90 } })).toBe(true)
+    expect(hasSecondaryInputChanged({ ...project, focusMode: true })).toBe(true)
+  })
+
+  it('ignores disabled or neutral adjustments and missing optional fields', () => {
+    const project = current()
+    expect(hasSecondaryInputChanged({ ...project, adjustments: { ...neutralAdjustments, whitePoint: 90 } })).toBe(false)
+    expect(hasSecondaryInputChanged({ ...project, adjustments: { ...neutralAdjustments, enabled: true } })).toBe(false)
+    const { adjustments: _adjustments, focusMode: _focusMode, ...legacy } = project
+    expect(hasSecondaryInputChanged(legacy)).toBe(false)
   })
 
   it('does not flag name or numbering changes', () => {

@@ -5,6 +5,7 @@ import {
   cropToTarget,
   fitWithin,
   flattenOnWhite,
+  effectiveWeights,
   grayToWeights,
   weightsToGray,
 } from '../../src/domain/imageInput.ts'
@@ -136,5 +137,36 @@ describe('weight gray conversion', () => {
     expect(back[1]).toBeCloseTo(0.25, 1)
     expect(back[2]).toBeCloseTo(1, 1)
     expect(back[3]).toBeCloseTo(4, 5)
+  })
+})
+
+describe('weights decoded from the stored PNG', () => {
+  it('snap back to the exact brush values', () => {
+    const back = grayToWeights(weightsToGray(new Float32Array([0, 0.25, 1, 4])))
+    expect(Array.from(back)).toEqual([0, 0.25, 1, 4])
+  })
+})
+
+describe('effectiveWeights', () => {
+  const weights = new Float32Array([0, 1, 4, 0.25, 1])
+
+  it('returns the weights unchanged when focus mode is off', () => {
+    expect(Array.from(effectiveWeights(weights, false))).toEqual([0, 1, 4, 0.25, 1])
+  })
+
+  it('turns every normal pixel into unimportant in focus mode and keeps the rest', () => {
+    expect(Array.from(effectiveWeights(weights, true))).toEqual([0, 0.25, 4, 0.25, 0.25])
+  })
+
+  it('does not mutate the input', () => {
+    effectiveWeights(weights, true)
+    expect(Array.from(weights)).toEqual([0, 1, 4, 0.25, 1])
+  })
+
+  it('keeps the area outside the circle at zero', () => {
+    const resolution = 9
+    const focused = effectiveWeights(circleWeights(resolution), true)
+    expect(focused[0]).toBe(0)
+    expect(focused[4 * resolution + 4]).toBe(0.25)
   })
 })

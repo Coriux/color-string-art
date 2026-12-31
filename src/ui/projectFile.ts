@@ -2,6 +2,7 @@ import { defaultErrorMetric } from '../engine/types.ts'
 import type { FrameConfig } from '../engine/types.ts'
 import { cropToTarget } from '../domain/imageInput.ts'
 import type { CropSquare } from '../domain/imageInput.ts'
+import { neutralAdjustments } from '../domain/imageAdjustments.ts'
 import { defaultPinNumbering } from '../domain/pinNumbering.ts'
 import { serializeProject } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
@@ -42,6 +43,8 @@ export const createProject = (
   metric: defaultErrorMetric,
   totalBudgetMeters: defaultTotalBudgetMeters,
   layerBudgetMeters: [],
+  adjustments: { ...neutralAdjustments },
+  focusMode: false,
   progressBySequencesHash: {},
   archivedResults: {},
 })

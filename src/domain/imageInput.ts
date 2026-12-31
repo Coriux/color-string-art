@@ -123,10 +123,27 @@ export function weightsToGray(weights: Float32Array): Uint8ClampedArray {
   return gray
 }
 
+export const importantWeight = 4
+export const normalWeight = 1
+export const unimportantWeight = 0.25
+export const excludedWeight = 0
+
+const brushWeightLevels = [excludedWeight, unimportantWeight, normalWeight, importantWeight]
+
+const nearestBrushWeight = (weight: number): number =>
+  brushWeightLevels.reduce((best, level) => (Math.abs(level - weight) < Math.abs(best - weight) ? level : best))
+
 export function grayToWeights(gray: Uint8ClampedArray): Float32Array {
   const weights = new Float32Array(gray.length)
   for (let index = 0; index < gray.length; index++) {
-    weights[index] = (gray[index] / 255) * 4
+    weights[index] = nearestBrushWeight((gray[index] / 255) * importantWeight)
   }
   return weights
 }
+
+export function effectiveWeights(weights: Float32Array, focusMode: boolean): Float32Array {
+  if (!focusMode) return weights.slice()
+  return weights.map((weight) => (weight === normalWeight ? unimportantWeight : weight))
+}
+
+export const hasImportantWeight = (weights: Float32Array): boolean => weights.includes(importantWeight)

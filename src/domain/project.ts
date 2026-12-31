@@ -1,6 +1,8 @@
 import type { ErrorMetric, FrameConfig, LayerSequence, Thread } from '../engine/types.ts'
 import type { SolveResult } from '../engine/solver.ts'
 import type { PinNumbering } from './pinNumbering.ts'
+import { areAdjustmentsValid, isNeutralAdjustments, neutralAdjustments } from './imageAdjustments.ts'
+import type { ImageAdjustments } from './imageAdjustments.ts'
 
 export interface SpinProgress {
   position: number
@@ -44,6 +46,8 @@ export interface Project {
   metric: ErrorMetric
   totalBudgetMeters: number
   layerBudgetMeters: (number | undefined)[]
+  adjustments?: ImageAdjustments
+  focusMode?: boolean
   result?: ProjectResult
   progressBySequencesHash: Record<string, SpinProgress>
   archivedResults: Record<string, ArchivedResult>
@@ -73,16 +77,24 @@ export const resultInputFingerprint = (project: Project): string =>
     }),
   )
 
-export const secondaryInputFingerprint = (project: Project): string =>
-  fnv1a(
+export const projectAdjustments = (project: Project): ImageAdjustments => project.adjustments ?? neutralAdjustments
+
+export const projectFocusMode = (project: Project): boolean => project.focusMode === true
+
+export const secondaryInputFingerprint = (project: Project): string => {
+  const adjustments = projectAdjustments(project)
+  return fnv1a(
     JSON.stringify({
       crop: project.crop,
       weightsPng: project.weightsPng,
       metric: project.metric,
       totalBudgetMeters: project.totalBudgetMeters,
       layerBudgetMeters: project.threads.map((_, layer) => project.layerBudgetMeters[layer] ?? null),
+      ...(isNeutralAdjustments(adjustments) ? {} : { adjustments }),
+      ...(projectFocusMode(project) ? { focusMode: true } : {}),
     }),
   )
+}
 
 export const hasSecondaryInputChanged = (project: Project): boolean =>
   project.result?.secondaryInputFingerprint !== undefined &&
@@ -200,6 +212,30 @@ const validateLayerBudgets = (budgets: unknown): (number | undefined)[] => {
   return (budgets as (number | null | undefined)[]).map((budget) => budget ?? undefined)
 }
 
+const adjustmentNumberKeys = ['brightness', 'contrast', 'saturation', 'whitePoint', 'blackPoint'] as const
+
+const validateAdjustments = (adjustments: unknown): ImageAdjustments => {
+  if (adjustments === undefined) return { ...neutralAdjustments }
+  requireField(
+    isObject(adjustments) &&
+      typeof adjustments.enabled === 'boolean' &&
+      adjustmentNumberKeys.every((key) => isFiniteNumber(adjustments[key])) &&
+      areAdjustmentsValid(adjustments as unknown as ImageAdjustments),
+    'adjustments',
+  )
+  const fields = adjustments as JsonObject
+  return {
+    enabled: fields.enabled as boolean,
+    ...Object.fromEntries(adjustmentNumberKeys.map((key) => [key, fields[key] as number])),
+  } as ImageAdjustments
+}
+
+const validateFocusMode = (focusMode: unknown): boolean => {
+  if (focusMode === undefined) return false
+  requireField(typeof focusMode === 'boolean', 'focusMode')
+  return focusMode as boolean
+}
+
 export const parseProject = (json: string): Project => {
   let parsed: unknown
   try {
@@ -234,8 +270,10 @@ export const parseProject = (json: string): Project => {
   const layerBudgetMeters = validateLayerBudgets(fields.layerBudgetMeters)
   const progressBySequencesHash = validateProgress(fields.progressBySequencesHash)
   const archivedResults = validateArchivedResults(fields.archivedResults)
+  const adjustments = validateAdjustments(fields.adjustments)
+  const focusMode = validateFocusMode(fields.focusMode)
   const result = fields.result === undefined || fields.result === null ? undefined : validateResult(fields.result, false, 'result')
-  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, progressBySequencesHash, archivedResults }
+  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, progressBySequencesHash, archivedResults }
   if (result === undefined) delete project.result
   else project.result = result
   return project
