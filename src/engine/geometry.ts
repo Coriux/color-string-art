@@ -1,4 +1,4 @@
-import type { FrameConfig, StringStep, WrapDirection } from './types.ts'
+import type { FrameConfig, LayerSequence, StringStep, WrapDirection } from './types.ts'
 
 export function pinAngle(pin: number, pinCount: number): number {
   return -Math.PI / 2 + (2 * Math.PI * pin) / pinCount
@@ -68,4 +68,30 @@ export function segmentLengthMm(from: StringStep, to: StringStep, frame: FrameCo
 export function pinGap(a: number, b: number, pinCount: number): number {
   const difference = Math.abs(a - b) % pinCount
   return Math.min(difference, pinCount - difference)
+}
+
+export function countThreadsPerLayer(
+  sequences: LayerSequence[],
+  frame: FrameConfig,
+  resolution: number,
+): Uint16Array[] {
+  const raster = new Int32Array(2 * resolution)
+  return sequences.map((sequence) => {
+    const counts = new Uint16Array(resolution * resolution)
+    let previous = sequence.start
+    for (const step of sequence.steps) {
+      const [departX, departY] = contactPoint(
+        previous.pin,
+        previous.direction,
+        'depart',
+        frame,
+        resolution,
+      )
+      const [arriveX, arriveY] = contactPoint(step.pin, step.direction, 'arrive', frame, resolution)
+      const written = rasterizeSegment(departX, departY, arriveX, arriveY, resolution, raster)
+      for (let index = 0; index < written; index++) counts[raster[index]]++
+      previous = step
+    }
+    return counts
+  })
 }

@@ -1,35 +1,9 @@
 import { linearToSrgb } from './color.ts'
-import { contactPoint, rasterizeSegment } from './geometry.ts'
+import { countThreadsPerLayer } from './geometry.ts'
 import { threadCoverageFor } from './layerStack.ts'
 import type { FrameConfig, LayerSequence, Rgb } from './types.ts'
 
 const OUTSIDE_VALUE = 0xee
-
-function countThreadsPerLayer(
-  sequences: LayerSequence[],
-  frame: FrameConfig,
-  resolution: number,
-): Uint16Array[] {
-  const raster = new Int32Array(2 * resolution)
-  return sequences.map((sequence) => {
-    const counts = new Uint16Array(resolution * resolution)
-    let previous = sequence.start
-    for (const step of sequence.steps) {
-      const [departX, departY] = contactPoint(
-        previous.pin,
-        previous.direction,
-        'depart',
-        frame,
-        resolution,
-      )
-      const [arriveX, arriveY] = contactPoint(step.pin, step.direction, 'arrive', frame, resolution)
-      const written = rasterizeSegment(departX, departY, arriveX, arriveY, resolution, raster)
-      for (let index = 0; index < written; index++) counts[raster[index]]++
-      previous = step
-    }
-    return counts
-  })
-}
 
 function toByte(linearValue: number): number {
   return Math.round(linearToSrgb(Math.min(1, Math.max(0, linearValue))) * 255)

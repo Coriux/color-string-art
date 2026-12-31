@@ -1,5 +1,6 @@
 import { linearRgbToOklabInto } from './color.ts'
-import type { ErrorMetric, FrameConfig, Rgb } from './types.ts'
+import { countThreadsPerLayer } from './geometry.ts'
+import type { ErrorMetric, FrameConfig, LayerSequence, Rgb } from './types.ts'
 
 export type { ErrorMetric }
 
@@ -8,6 +9,39 @@ const COVERAGE_TABLE_SIZE = 4096
 export function threadCoverageFor(frame: FrameConfig, resolution: number): number {
   const pixelSizeMm = frame.hoopDiameterMm / resolution
   return Math.min(1, frame.threadDiameterMm / pixelSizeMm)
+}
+
+function buildCoverageTable(threadCoverage: number): Float32Array {
+  const table = new Float32Array(COVERAGE_TABLE_SIZE)
+  for (let count = 0; count < COVERAGE_TABLE_SIZE; count++) {
+    table[count] = 1 - Math.pow(1 - threadCoverage, count)
+  }
+  return table
+}
+
+function coverageForCount(table: Float32Array, threadCoverage: number, count: number): number {
+  if (count < COVERAGE_TABLE_SIZE) return table[count]
+  return 1 - Math.pow(1 - threadCoverage, count)
+}
+
+export function meanCoverageOf(sequences: LayerSequence[], frame: FrameConfig, weights: Float32Array): number {
+  const resolution = frame.simResolution
+  const threadCoverage = threadCoverageFor(frame, resolution)
+  const table = buildCoverageTable(threadCoverage)
+  const countsPerLayer = countThreadsPerLayer(sequences, frame, resolution)
+  const pixelCount = resolution * resolution
+  let sum = 0
+  let weighted = 0
+  for (let pixel = 0; pixel < pixelCount; pixel++) {
+    if (weights[pixel] <= 0) continue
+    let transparency = 1
+    for (const counts of countsPerLayer) {
+      transparency *= 1 - coverageForCount(table, threadCoverage, counts[pixel])
+    }
+    sum += 1 - transparency
+    weighted++
+  }
+  return weighted === 0 ? 0 : sum / weighted
 }
 
 export class LayerStack {
@@ -45,10 +79,7 @@ export class LayerStack {
     layerColors.forEach((color, layer) => {
       this.colorChannels.set(color, layer * 3)
     })
-    this.coverageTable = new Float32Array(COVERAGE_TABLE_SIZE)
-    for (let count = 0; count < COVERAGE_TABLE_SIZE; count++) {
-      this.coverageTable[count] = 1 - Math.pow(1 - threadCoverage, count)
-    }
+    this.coverageTable = buildCoverageTable(threadCoverage)
     this.counts = new Uint16Array(this.pixelCount * this.layerCount)
     this.composite = new Float32Array(this.pixelCount * 3)
     this.pixelError = new Float64Array(this.pixelCount)
@@ -129,8 +160,7 @@ export class LayerStack {
   }
 
   private coverageOf(count: number): number {
-    if (count < COVERAGE_TABLE_SIZE) return this.coverageTable[count]
-    return 1 - Math.pow(1 - this.threadCoverage, count)
+    return coverageForCount(this.coverageTable, this.threadCoverage, count)
   }
 
   private foldPixel(pixel: number, extraLayer: number, extraCount: number): void {
