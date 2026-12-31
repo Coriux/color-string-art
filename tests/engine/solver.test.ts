@@ -140,3 +140,29 @@ test('progress is reported at least every 50 lines', () => {
   }
   expect(reportedLines[reportedLines.length - 1]).toBe(totalLines)
 })
+
+const red: Rgb = [1, 0, 0]
+const blue: Rgb = [0, 0, 1]
+
+function redAndBlueTarget(): Float32Array {
+  const target = new Float32Array(resolution * resolution * 3)
+  for (let y = 0; y < resolution; y++) {
+    for (let x = 0; x < resolution; x++) target.set(x < resolution / 2 ? red : blue, (y * resolution + x) * 3)
+  }
+  return target
+}
+
+test('records the global order of applied lines per layer', () => {
+  const result = solve(baseInput({ target: redAndBlueTarget(), layerColors: [red, blue], totalBudgetMeters: 80 }))
+  const totalLines = result.linesPerLayer.reduce((sum, lines) => sum + lines, 0)
+  expect(totalLines).toBeGreaterThan(50)
+  expect(result.lineOrder).toHaveLength(totalLines)
+  const countsPerLayer = result.linesPerLayer.map((_, layer) => result.lineOrder.filter((entry) => entry === layer).length)
+  expect(countsPerLayer).toEqual(result.linesPerLayer)
+  expect(new Set(result.lineOrder).size).toBeGreaterThan(1)
+})
+
+test('line order is empty when no line improves the image', () => {
+  const result = solve(baseInput({ target: targetWith(() => 1) }))
+  expect(result.lineOrder).toEqual([])
+})

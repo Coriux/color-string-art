@@ -40,6 +40,7 @@ const buildSolveResult = (sequences: LayerSequence[]): SolveResult => ({
   linesPerLayer: [2],
   metersPerLayer: [1.5],
   meanCoverage: 0.42,
+  lineOrder: [0, 0],
   stoppedBecause: 'noGain',
 })
 

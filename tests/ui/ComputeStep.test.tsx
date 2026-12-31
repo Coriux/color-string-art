@@ -21,7 +21,7 @@ const buildProject = (withProgress: boolean): Project => {
     ...createProject('Test', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
     threads: [{ id: 'a', name: 'Red', hex: '#ff0000' }],
   }
-  const solved = withNewResult(base, { sequences, linesPerLayer: [1], metersPerLayer: [1], meanCoverage: 0.5, stoppedBecause: 'noGain' })
+  const solved = withNewResult(base, { sequences, linesPerLayer: [1], metersPerLayer: [1], meanCoverage: 0.5, lineOrder: [0], stoppedBecause: 'noGain' })
   return withProgress
     ? { ...solved, progressBySequencesHash: { [hashSequences(sequences)]: { position: 1, bookmarks: [], blockSize: 1, tempoMs: 800 } } }
     : solved
@@ -79,7 +79,7 @@ describe('ComputeStep', () => {
     renderStep(buildProject(false), onRunningChange)
     fireEvent.click(screen.getByRole('button', { name: 'Recompute' }))
     expect(onRunningChange).toHaveBeenLastCalledWith(true)
-    await act(async () => finishSolve({ sequences, linesPerLayer: [1], metersPerLayer: [1], meanCoverage: 0.5, stoppedBecause: 'noGain' }))
+    await act(async () => finishSolve({ sequences, linesPerLayer: [1], metersPerLayer: [1], meanCoverage: 0.5, lineOrder: [0], stoppedBecause: 'noGain' }))
     expect(onRunningChange).toHaveBeenLastCalledWith(false)
   })
 

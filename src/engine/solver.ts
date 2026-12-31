@@ -25,6 +25,7 @@ export interface SolveResult {
   linesPerLayer: number[]
   metersPerLayer: number[]
   meanCoverage: number
+  lineOrder: number[]
   stoppedBecause: 'noGain' | 'budget' | 'cancelled'
 }
 
@@ -99,6 +100,7 @@ export function solve(
   const metersPerLayer = new Array<number>(layerCount).fill(0)
   const capped = new Array<boolean>(layerCount).fill(false)
   const layerBudgets = input.layerBudgetMeters ?? []
+  const lineOrder: number[] = []
   let totalMeters = 0
   let lines = 0
 
@@ -158,6 +160,7 @@ export function solve(
       linesPerLayer: sequences.map(({ steps }) => steps.length),
       metersPerLayer,
       meanCoverage: stack.meanCoverage(),
+      lineOrder,
       stoppedBecause,
     }
   }
@@ -190,6 +193,7 @@ export function solve(
     stack.applySegment(layer, raster, count)
     previousPins[layer] = current.pin
     sequences[layer].steps.push(step)
+    lineOrder.push(layer)
     metersPerLayer[layer] += winner.lengthMeters
     totalMeters += winner.lengthMeters
     lines++

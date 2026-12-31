@@ -19,6 +19,7 @@ const solved = (sequences: LayerSequence[]) => ({
   linesPerLayer: [4],
   metersPerLayer: [1],
   meanCoverage: 0.5,
+  lineOrder: [0, 0, 0, 0],
   stoppedBecause: 'noGain' as const,
 })
 
