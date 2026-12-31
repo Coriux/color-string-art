@@ -14,6 +14,9 @@ interface SamplePreviewDialogProps {
 const previewErrorText = 'The example result could not be loaded. Please try again later.'
 const meterFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const formatMeters = (meters: number): string => `${meterFormat.format(meters)} m`
+const wholeMeterFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+const settingsNote = ({ colors, budgetMeters, pins }: SamplePreviewStats['settings']): string =>
+  `Precomputed with default settings: auto palette (${colors} colors), thread length up to ${wholeMeterFormat.format(budgetMeters)} m, ${pins} pins.`
 const focusableSelector = 'button, [href], input, [tabindex]:not([tabindex="-1"])'
 
 export function SamplePreviewDialog({ sample, thumbnailUrl, onClose, onUsePhoto }: SamplePreviewDialogProps) {
@@ -115,9 +118,7 @@ export function SamplePreviewDialog({ sample, thumbnailUrl, onClose, onUsePhoto 
             </ul>
             <p>Total: {formatMeters(totalMeters)}</p>
             <p className="stat-line">Mean coverage: {(stats.meanCoverage * 100).toFixed(1)} %</p>
-            <p className="hint-text">
-              Precomputed with default settings: auto palette (4 colors), budget up to 3,000 m, 288 pins.
-            </p>
+            <p className="hint-text">{settingsNote(stats.settings)}</p>
           </>
         )}
         <div className="dialog-actions">

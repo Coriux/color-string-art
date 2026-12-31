@@ -14,7 +14,7 @@ const stats = {
   meanCoverage: 0.456,
   stoppedBecause: 'budget',
   runtimeSeconds: 61.2,
-  settings: { colors: 4, budgetMeters: 3000, metric: 'linearRgb', pins: 288 },
+  settings: { colors: 4, budgetMeters: 5000, metric: 'linearRgb', pins: 288 },
 }
 
 const fakeContext = {
@@ -79,7 +79,7 @@ describe('sample example result dialog', () => {
     expect(screen.getByText(/3,?000\.0 m/)).toBeTruthy()
     expect(screen.getByText(/45\.6\s?%/)).toBeTruthy()
     expect(
-      screen.getByText('Precomputed with default settings: auto palette (4 colors), budget up to 3,000 m, 288 pins.'),
+      screen.getByText('Precomputed with default settings: auto palette (4 colors), thread length up to 5,000 m, 288 pins.'),
     ).toBeTruthy()
     const sources = Array.from(dialog.querySelectorAll('img')).map((image) => image.getAttribute('src'))
     expect(sources).toContain(`${import.meta.env.BASE_URL}samples/previews/${whale.id}.png`)

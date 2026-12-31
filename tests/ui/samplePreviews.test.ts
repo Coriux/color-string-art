@@ -23,7 +23,7 @@ describe('precomputed sample previews', () => {
     expect(stats.palette.length).toBeGreaterThan(0)
     expect(stats.metersPerLayer).toHaveLength(stats.palette.length)
     expect(stats.linesPerLayer).toHaveLength(stats.palette.length)
-    expect(stats.settings).toEqual({ colors: 4, budgetMeters: 3000, metric: 'linearRgb', pins: 288 })
+    expect(stats.settings).toEqual({ colors: 4, budgetMeters: 5000, metric: 'linearRgb', pins: 288 })
   })
 })
 
