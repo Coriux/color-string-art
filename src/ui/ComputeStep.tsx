@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { hexToLinearRgb } from '../engine/color.ts'
+import { meanCoverageOf } from '../engine/layerStack.ts'
 import { renderPreview } from '../engine/preview.ts'
 import type { SolveProgress, SolveResult } from '../engine/solver.ts'
 import type { ErrorMetric, FrameConfig, LayerSequence, Thread } from '../engine/types.ts'
-import { hasSecondaryInputChanged, hasSpinProgress, isResultCurrent, withNewResult } from '../domain/project.ts'
+import { fullSolveOf, hasSecondaryInputChanged, hasSpinProgress, isResultCurrent, resultFrame, withNewResult, withThreadLength } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
+import { truncateResult } from '../domain/threadLength.ts'
 import { SolveCancelledError, startSolve } from '../worker/solverClient.ts'
 
 interface ComputeStepProps {
@@ -19,19 +21,43 @@ const metersPerCone = 4570
 const denseCoverageLimit = 0.85
 const livePreviewResolution = 600
 const resultPreviewResolution = 1000
+const lengthPreviewResolution = 600
+const lengthPreviewDelayMs = 120
+const lengthSliderStep = 10
 
 const stopReasonTexts: Record<SolveResult['stoppedBecause'], string> = {
   noGain: 'No further improvement',
-  budget: 'Budget reached',
+  budget: 'Maximum thread length reached',
   cancelled: 'Cancelled',
 }
 
 const recomputeConfirmText =
   'This sequence already has stringing progress. Recomputing creates a new sequence; the current one is archived with its progress and stays selectable in String mode. Continue?'
 
+const lengthConfirmText =
+  'This sequence already has stringing progress. Changing the thread length creates a new sequence; the current one is archived with its progress and stays selectable in String mode. Continue?'
+
+const legacyLengthText = 'Recompute once to change the thread length afterwards without a new computation.'
+
+const beforeComputeText = 'Computes up to the maximum thread length (see Advanced). Afterwards you can shorten the thread without recomputing.'
+
+const metricTexts = {
+  linearRgb: 'Physical light mixing blends thread colors the way light mixes when you look at the finished piece from a distance.',
+  oklab: 'Perceptual compares colors the way the eye judges differences; it can bring out contrast but mixes colors less faithfully.',
+}
+
 const staleSecondaryInputsText = 'Crop, adjustments, mask, focus mode, metric or budgets changed since this result was computed – recompute to apply.'
 
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`
+
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+
+const sameCounts = (first: number[], second: number[]) => first.length === second.length && first.every((value, index) => value === second[index])
+
+interface LengthDraft {
+  sequencesHash: string
+  meters: number
+}
 
 const parseOptionalBudget = (text: string): number | undefined => {
   const value = Number(text)
@@ -69,6 +95,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
   const [progress, setProgress] = useState<SolveProgress | null>(null)
   const [stopReason, setStopReason] = useState<SolveResult['stoppedBecause'] | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [lengthDraft, setLengthDraft] = useState<LengthDraft | null>(null)
   const liveCanvasRef = useRef<HTMLCanvasElement>(null)
   const resultCanvasRef = useRef<HTMLCanvasElement>(null)
   const cancelRef = useRef<(() => void) | null>(null)
@@ -97,17 +124,35 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
   const result = project.result
   const resultIsCurrent = isResultCurrent(project)
   const secondaryInputChanged = hasSecondaryInputChanged(project)
+  const fullSolve = result === undefined ? undefined : fullSolveOf(result)
+  const solveFrame = resultFrame(project)
+  const fullMeters = useMemo(
+    () => (fullSolve === undefined ? 0 : (result?.fullMeters ?? truncateResult(fullSolve, Infinity, solveFrame).totalMeters)),
+    [fullSolve, result?.fullMeters, solveFrame],
+  )
+  const draftMeters = lengthDraft !== null && lengthDraft.sequencesHash === result?.sequencesHash ? lengthDraft.meters : null
+  const draft = useMemo(() => {
+    if (draftMeters === null || fullSolve === undefined || result === undefined) return null
+    const truncated = truncateResult(fullSolve, draftMeters, solveFrame)
+    if (sameCounts(truncated.linesPerLayer, result.linesPerLayer)) return null
+    const canMeasureCoverage = weights.length === solveFrame.simResolution * solveFrame.simResolution
+    return { ...truncated, meanCoverage: canMeasureCoverage ? meanCoverageOf(truncated.sequences, solveFrame, weights) : null }
+  }, [draftMeters, fullSolve, result, solveFrame, weights])
+  const activeIsFull = fullSolve !== undefined && result !== undefined && sum(result.linesPerLayer) === fullSolve.lineOrder.length
 
   useEffect(() => {
-    if (result && resultIsCurrent && !isRunning) {
-      drawPreview(
-        resultCanvasRef.current,
-        result.sequences,
-        { threads: project.threads, background: project.background, frame: project.frame },
-        resultPreviewResolution,
-      )
+    if (!result || !resultIsCurrent || isRunning) return
+    const inputs = { threads: project.threads, background: project.background, frame: project.frame }
+    if (draft === null) {
+      drawPreview(resultCanvasRef.current, result.sequences, inputs, resultPreviewResolution)
+      return
     }
-  }, [result, resultIsCurrent, isRunning, project.threads, project.background, project.frame])
+    const timer = window.setTimeout(
+      () => drawPreview(resultCanvasRef.current, draft.sequences, inputs, lengthPreviewResolution),
+      lengthPreviewDelayMs,
+    )
+    return () => window.clearTimeout(timer)
+  }, [result, resultIsCurrent, isRunning, draft, project.threads, project.background, project.frame])
 
   const scheduleLiveDraw = (next: SolveProgress) => {
     pendingProgressRef.current = next
@@ -169,8 +214,28 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
     }
   }
 
-  const totalLines = result?.linesPerLayer.reduce((sum, lines) => sum + lines, 0) ?? 0
-  const totalMeters = result?.metersPerLayer.reduce((sum, meters) => sum + meters, 0) ?? 0
+  const confirmLengthChange = () => {
+    const resultHasSpinProgress = result !== undefined && hasSpinProgress(project.progressBySequencesHash[result.sequencesHash])
+    return !resultHasSpinProgress || window.confirm(lengthConfirmText)
+  }
+
+  const handleApplyLength = (meters: number) => {
+    if (!confirmLengthChange()) return
+    setLengthDraft(null)
+    onProjectChange(withThreadLength(project, meters, weights))
+  }
+
+  const handleResetLength = () => {
+    if (activeIsFull) setLengthDraft(null)
+    else handleApplyLength(Infinity)
+  }
+
+  const shown = draft ?? result
+  const totalLines = shown ? sum(shown.linesPerLayer) : 0
+  const totalMeters = shown ? sum(shown.metersPerLayer) : 0
+  const shownCoverage = draft === null ? result?.meanCoverage : draft.meanCoverage
+  const sliderMax = Math.ceil(fullMeters / lengthSliderStep) * lengthSliderStep
+  const sliderValue = draftMeters ?? Math.round(sum(result?.metersPerLayer ?? []) / lengthSliderStep) * lengthSliderStep
 
   const isLivePreviewShown = isRunning || (stopReason === 'cancelled' && progress !== null)
   const isResultShown = result !== undefined && !isRunning && resultIsCurrent
@@ -179,51 +244,63 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
   return (
     <section className={hasPreview ? 'split-layout' : 'step-panel'}>
       <div className="split-side card">
-        <div className="stack">
-          <label>
-            <span>Total budget (m)</span>
-            <input
-              type="number"
-              min={1}
-              step="any"
-              defaultValue={project.totalBudgetMeters}
-              disabled={isRunning}
-              onChange={(event) => handleTotalBudgetChange(event.target.value)}
-            />
-          </label>
-          {project.threads.map((thread, index) => (
-            <label key={thread.id}>
-              <span>Budget {thread.name} (m, optional)</span>
+        {isResultShown && fullSolve !== undefined && (
+          <div className="length-control">
+            <div className="adjust-slider">
+              <div className="adjust-slider-header">
+                <label htmlFor="thread-length" className="adjust-slider-label">
+                  Thread length
+                </label>
+                <output htmlFor="thread-length" className="adjust-slider-value">
+                  {Math.round(totalMeters)} m
+                </output>
+              </div>
               <input
-                type="number"
-                min={1}
-                step="any"
-                defaultValue={project.layerBudgetMeters[index] ?? ''}
-                disabled={isRunning}
-                onChange={(event) => handleLayerBudgetChange(index, event.target.value)}
+                id="thread-length"
+                type="range"
+                min={0}
+                max={sliderMax}
+                step={lengthSliderStep}
+                value={sliderValue}
+                onChange={(event) => setLengthDraft({ sequencesHash: result.sequencesHash, meters: Number(event.target.value) })}
               />
-            </label>
-          ))}
-          <label>
-            <span>Error metric</span>
-            <select
-              value={project.metric}
-              disabled={isRunning}
-              onChange={(event) => handleMetricChange(event.target.value as ErrorMetric)}
-            >
-              <option value="linearRgb">Linear RGB</option>
-              <option value="oklab">OKLab</option>
-            </select>
-          </label>
-        </div>
+              <p className="hint-text">Shorten the thread without recomputing. {Math.round(fullMeters)} m were computed.</p>
+            </div>
+            {draft !== null && (
+              <p role="status" className="banner banner-warning">
+                Preview – apply to use this length for stringing.
+              </p>
+            )}
+            <div className="button-row">
+              <button
+                type="button"
+                className="button-primary"
+                disabled={draft === null || draft.lineCount === 0}
+                onClick={() => draftMeters !== null && handleApplyLength(draftMeters)}
+              >
+                Apply
+              </button>
+              <button type="button" disabled={activeIsFull && draft === null} onClick={handleResetLength}>
+                Reset to full length
+              </button>
+            </div>
+          </div>
+        )}
+        {isResultShown && fullSolve === undefined && <p className="hint-text">{legacyLengthText}</p>}
         <div className="button-row">
-          <button type="button" className="button-primary" onClick={handleStart} disabled={isRunning || project.threads.length === 0}>
+          <button
+            type="button"
+            className={result ? undefined : 'button-primary'}
+            onClick={handleStart}
+            disabled={isRunning || project.threads.length === 0}
+          >
             {result ? 'Recompute' : 'Start computation'}
           </button>
           <button type="button" onClick={() => cancelRef.current?.()} disabled={!isRunning}>
             Cancel
           </button>
         </div>
+        {!result && !isRunning && <p className="hint-text">{beforeComputeText}</p>}
         {errorMessage && (
           <p role="alert" className="banner banner-danger">
             {errorMessage}
@@ -249,6 +326,49 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
             very dense – colors will blend
           </p>
         )}
+        <details className="advanced-section">
+          <summary>Advanced</summary>
+          <div className="stack">
+            <label>
+              <span>Maximum thread length (m)</span>
+              <input
+                type="number"
+                min={1}
+                step="any"
+                defaultValue={project.totalBudgetMeters}
+                disabled={isRunning}
+                onChange={(event) => handleTotalBudgetChange(event.target.value)}
+              />
+            </label>
+            <p className="hint-text">The computation stops here at the latest.</p>
+            {project.threads.map((thread, index) => (
+              <label key={thread.id}>
+                <span>Maximum {thread.name} (m, optional)</span>
+                <input
+                  type="number"
+                  min={1}
+                  step="any"
+                  defaultValue={project.layerBudgetMeters[index] ?? ''}
+                  disabled={isRunning}
+                  onChange={(event) => handleLayerBudgetChange(index, event.target.value)}
+                />
+              </label>
+            ))}
+            <label>
+              <span>Color matching</span>
+              <select
+                value={project.metric}
+                disabled={isRunning}
+                onChange={(event) => handleMetricChange(event.target.value as ErrorMetric)}
+              >
+                <option value="linearRgb">Physical light mixing (recommended)</option>
+                <option value="oklab">Perceptual (experimental)</option>
+              </select>
+            </label>
+            <p className="hint-text">{metricTexts.linearRgb}</p>
+            <p className="hint-text">{metricTexts.oklab}</p>
+          </div>
+        </details>
       </div>
       {hasPreview && (
         <div className="split-main">
@@ -260,10 +380,10 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
               </div>
             </div>
           )}
-          {isResultShown && (
+          {isResultShown && shown && (
             <div className="stack">
               <div className="canvas-frame">
-                <canvas ref={resultCanvasRef} className="preview-canvas" />
+                <canvas ref={resultCanvasRef} className="preview-canvas" aria-label="Result preview" />
               </div>
               <div className="card table-scroll">
                 <table className="data-table">
@@ -279,9 +399,9 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
                     {project.threads.map((thread, index) => (
                       <tr key={thread.id}>
                         <td>{thread.name}</td>
-                        <td className="numeric">{result.linesPerLayer[index]}</td>
-                        <td className="numeric">{result.metersPerLayer[index].toFixed(1)}</td>
-                        <td className="numeric">{percent(result.metersPerLayer[index] / metersPerCone)}</td>
+                        <td className="numeric">{shown.linesPerLayer[index]}</td>
+                        <td className="numeric">{shown.metersPerLayer[index].toFixed(1)}</td>
+                        <td className="numeric">{percent(shown.metersPerLayer[index] / metersPerCone)}</td>
                       </tr>
                     ))}
                     <tr className="total-row">
@@ -293,7 +413,9 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
                   </tbody>
                 </table>
               </div>
-              <p className="stat-line">Mean coverage: {(result.meanCoverage * 100).toFixed(1)}%</p>
+              <p className="stat-line">
+                Mean coverage: {shownCoverage === null || shownCoverage === undefined ? '–' : `${(shownCoverage * 100).toFixed(1)}%`}
+              </p>
             </div>
           )}
         </div>

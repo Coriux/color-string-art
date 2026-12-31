@@ -19,7 +19,7 @@ export const defaultFrame: FrameConfig = {
   simResolution: 400,
 }
 
-const defaultTotalBudgetMeters = 3000
+const defaultTotalBudgetMeters = 5000
 
 export const fileNameWithoutExtension = (fileName: string): string => fileName.replace(/\.[^./\\]+$/, '')
 
