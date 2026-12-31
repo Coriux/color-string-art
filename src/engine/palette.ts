@@ -5,6 +5,7 @@ const PALETTE_RESOLUTION = 64
 const MIX_STEPS = 11
 const CHROMATIC_MINIMUM_CHROMA = 0.08
 const DARK_NEUTRAL_MAXIMUM_LIGHTNESS = 0.5
+const DARK_NEUTRAL_MAXIMUM_CHROMA = 0.03
 const SIMILAR_HUE_DEGREES = 35
 const SIMILAR_HUE_GAIN_FACTOR = 0.5
 const REQUIRED_CHROMATIC_THREADS = 2
@@ -26,7 +27,7 @@ function threadCharacter(thread: Thread): ThreadCharacter {
   const isChromatic = chroma >= CHROMATIC_MINIMUM_CHROMA
   return {
     isChromatic,
-    isDarkNeutral: !isChromatic && lightness < DARK_NEUTRAL_MAXIMUM_LIGHTNESS,
+    isDarkNeutral: chroma < DARK_NEUTRAL_MAXIMUM_CHROMA && lightness < DARK_NEUTRAL_MAXIMUM_LIGHTNESS,
     hueDegrees: (Math.atan2(blue, green) * 180) / Math.PI,
   }
 }

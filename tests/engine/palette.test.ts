@@ -148,6 +148,14 @@ describe('suggestPalette in colorful mode', () => {
     expect(colorful.filter((thread) => darkNeutralIds.includes(thread.id)).length).toBeLessThanOrEqual(1)
   })
 
+  it('treats only gray-like threads as the single dark neutral, so Brown may join Black', () => {
+    const { target, weights } = buildTarget((x) =>
+      hexToLinearRgb(x < 16 ? '#151515' : x < 32 ? '#6B4226' : x < 48 ? '#C8102E' : '#1F4FB4'),
+    )
+    const colorful = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4, [], [], { colorful: true })
+    expect(colorful.map((thread) => thread.id)).toEqual(expect.arrayContaining(['braun', 'schwarz']))
+  })
+
   it('halves the gain of hues close to an already chosen thread so a distinct hue wins', () => {
     const royalBlue = hexToLinearRgb('#1F4FB4')
     const navy = hexToLinearRgb('#1B2A6B')
