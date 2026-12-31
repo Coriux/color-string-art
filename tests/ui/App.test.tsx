@@ -107,3 +107,13 @@ describe('App save errors', () => {
     expect(screen.queryByRole('button', { name: 'Rim' })).toBeNull()
   })
 })
+
+describe('App steps', () => {
+  it('places the Adjust step between Image and Brush', async () => {
+    storageMock.loadProject.mockResolvedValue(buildProject())
+    await importFile(buildProject())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rim' })).toBeTruthy())
+    const labels = Array.from(document.querySelectorAll('.stepper button')).map((button) => button.textContent?.replace(/^\d+/, ''))
+    expect(labels).toEqual(['Image', 'Adjust', 'Brush', 'Colors', 'Rim', 'Compute', 'String'])
+  })
+})

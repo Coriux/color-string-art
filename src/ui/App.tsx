@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { circleWeights } from '../domain/imageInput.ts'
 import type { CropSquare } from '../domain/imageInput.ts'
-import { isResultCurrent, parseProject } from '../domain/project.ts'
+import { isResultCurrent, parseProject, projectAdjustments, projectFocusMode } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
+import { solverTarget, solverWeights } from '../domain/solverInput.ts'
 import type { Thread } from '../engine/types.ts'
 import { storage } from '../platform/storage.ts'
 import type { ProjectSummary } from '../platform/storage.ts'
+import { AdjustStep } from './AdjustStep.tsx'
 import { ComputeStep } from './ComputeStep.tsx'
 import { ImageStep } from './ImageStep.tsx'
 import type { ImageReadyPayload } from './ImageStep.tsx'
@@ -19,7 +21,7 @@ import type { LoadedProjectData } from './projectFile.ts'
 import { encodeWeightsPng } from './weightsPng.ts'
 import './App.css'
 
-type StepId = 'image' | 'brush' | 'palette' | 'rim' | 'compute' | 'spin'
+type StepId = 'image' | 'adjust' | 'brush' | 'palette' | 'rim' | 'compute' | 'spin'
 
 const saveErrorText = 'Saving failed – please export a backup.'
 const copySuffix = ' (copy)'
@@ -29,12 +31,16 @@ const solvingHint = 'Computation running – cancel it first'
 
 const steps: { id: StepId; label: string }[] = [
   { id: 'image', label: 'Image' },
+  { id: 'adjust', label: 'Adjust' },
   { id: 'brush', label: 'Brush' },
   { id: 'palette', label: 'Colors' },
   { id: 'rim', label: 'Rim' },
   { id: 'compute', label: 'Compute' },
   { id: 'spin', label: 'String' },
 ]
+
+const stepsUsingAdjustedTarget: StepId[] = ['brush', 'palette', 'compute']
+const stepsUsingSolverWeights: StepId[] = ['palette', 'compute']
 
 interface OpenProject {
   project: Project
@@ -194,6 +200,21 @@ export default function App() {
     await refreshProjects()
   }
 
+  const croppedTarget = open?.data?.target
+  const paintedWeights = open?.data?.weights
+  const adjustments = open ? projectAdjustments(open.project) : undefined
+  const focusMode = open ? projectFocusMode(open.project) : false
+  const needsAdjustedTarget = stepsUsingAdjustedTarget.includes(step)
+  const needsSolverWeights = stepsUsingSolverWeights.includes(step)
+  const adjustedTarget = useMemo(
+    () => (croppedTarget && adjustments && needsAdjustedTarget ? solverTarget(croppedTarget, { adjustments }) : undefined),
+    [croppedTarget, adjustments, needsAdjustedTarget],
+  )
+  const focusedWeights = useMemo(
+    () => (paintedWeights && needsSolverWeights ? solverWeights(paintedWeights, { focusMode }) : undefined),
+    [paintedWeights, focusMode, needsSolverWeights],
+  )
+
   if (!open && !isCreating) {
     return (
       <main className="app">
@@ -277,18 +298,26 @@ export default function App() {
         <ImageStep onImageReady={handleImageReady} onCropChange={handleCropChange} />
         {hasImage && <p className="hint-text">A new photo creates a new project.</p>}
       </div>
-      {hasImage && step === 'brush' && (
-        <MaskBrush
+      {hasImage && step === 'adjust' && adjustments && (
+        <AdjustStep
           target={data.target}
+          resolution={project.frame.simResolution}
+          adjustments={adjustments}
+          onAdjustmentsChange={(next) => commitProject({ adjustments: next }, false)}
+        />
+      )}
+      {hasImage && step === 'brush' && adjustedTarget && (
+        <MaskBrush
+          target={adjustedTarget}
           resolution={project.frame.simResolution}
           initialWeights={data.weights}
           onWeightsChange={handleWeightsChange}
         />
       )}
-      {hasImage && step === 'palette' && (
+      {hasImage && step === 'palette' && adjustedTarget && focusedWeights && (
         <PaletteStep
-          target={data.target}
-          weights={data.weights}
+          target={adjustedTarget}
+          weights={focusedWeights}
           resolution={project.frame.simResolution}
           background={project.background}
           threads={project.threads}
@@ -303,11 +332,11 @@ export default function App() {
           onChange={(change) => commitProject(change, false)}
         />
       )}
-      {hasImage && step === 'compute' && (
+      {hasImage && step === 'compute' && adjustedTarget && focusedWeights && (
         <ComputeStep
           project={project}
-          target={data.target}
-          weights={data.weights}
+          target={adjustedTarget}
+          weights={focusedWeights}
           onRunningChange={setIsSolving}
           onProjectChange={(next) => {
             commitProject(next, true)

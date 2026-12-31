@@ -89,7 +89,7 @@ describe('ComputeStep', () => {
     expect(screen.queryByText(/changed since this result was computed/)).toBeNull()
     unmount()
     renderStep({ ...project, metric: 'oklab' })
-    expect(screen.getByText('Crop, mask, metric or budgets changed since this result was computed – recompute to apply.')).toBeTruthy()
+    expect(screen.getByText('Crop, adjustments, mask, focus mode, metric or budgets changed since this result was computed – recompute to apply.')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Recompute' }) as HTMLButtonElement).disabled).toBe(false)
   })
 

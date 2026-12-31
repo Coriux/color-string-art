@@ -29,7 +29,7 @@ const stopReasonTexts: Record<SolveResult['stoppedBecause'], string> = {
 const recomputeConfirmText =
   'This sequence already has stringing progress. Recomputing creates a new sequence; the current one is archived with its progress and stays selectable in String mode. Continue?'
 
-const staleSecondaryInputsText = 'Crop, mask, metric or budgets changed since this result was computed – recompute to apply.'
+const staleSecondaryInputsText = 'Crop, adjustments, mask, focus mode, metric or budgets changed since this result was computed – recompute to apply.'
 
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`
 
