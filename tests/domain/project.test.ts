@@ -73,6 +73,7 @@ const buildProject = (): Project => ({
   layerBudgetMeters: [100, undefined, 50],
   adjustments: { ...neutralAdjustments },
   focusMode: false,
+  colorfulPalette: false,
   result: {
     sequences: sequencesA,
     linesPerLayer: [2],
@@ -126,6 +127,16 @@ describe('parseProject validation', () => {
     const parsed = parseWith({ adjustments, focusMode: true })
     expect(parsed.adjustments).toEqual(adjustments)
     expect(parsed.focusMode).toBe(true)
+  })
+
+  it('defaults a missing colorful palette switch to off and keeps a stored one', () => {
+    const { colorfulPalette: _colorfulPalette, ...rest } = buildProject()
+    expect(parseProject(JSON.stringify(rest)).colorfulPalette).toBe(false)
+    expect(parseWith({ colorfulPalette: true }).colorfulPalette).toBe(true)
+  })
+
+  it('rejects an invalid colorful palette switch with an English error', () => {
+    expect(() => parseWith({ colorfulPalette: 'yes' })).toThrow('Invalid project file: colorfulPalette is missing or invalid.')
   })
 
   it('rejects invalid adjustments and focus mode with English errors', () => {

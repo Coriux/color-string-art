@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { circleWeights } from '../domain/imageInput.ts'
 import type { CropSquare } from '../domain/imageInput.ts'
-import { isResultCurrent, parseProject, projectAdjustments, projectFocusMode } from '../domain/project.ts'
+import { isResultCurrent, parseProject, projectAdjustments, projectColorfulPalette, projectFocusMode } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
 import { solverTarget, solverWeights } from '../domain/solverInput.ts'
 import type { Thread } from '../engine/types.ts'
@@ -323,8 +323,10 @@ export default function App() {
           resolution={project.frame.simResolution}
           background={project.background}
           threads={project.threads}
+          colorfulPalette={projectColorfulPalette(project)}
           onBackgroundChange={(background) => commitProject({ background }, false)}
           onThreadsChange={handleThreadsChange}
+          onColorfulPaletteChange={(colorfulPalette) => commitProject({ colorfulPalette }, false)}
         />
       )}
       {hasImage && step === 'rim' && (

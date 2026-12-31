@@ -11,13 +11,17 @@ interface PaletteStepProps {
   resolution: number
   background: string
   threads: Thread[]
+  colorfulPalette: boolean
   onBackgroundChange: (hex: string) => void
   onThreadsChange: (threads: Thread[]) => void
+  onColorfulPaletteChange: (colorfulPalette: boolean) => void
 }
 
 const minimumCount = 3
 const maximumCount = 6
 const defaultCount = 4
+const colorfulSwitchLabel = 'Colorful suggestion (favor distinct hues)'
+const colorfulSwitchHint = 'Picks at least two clearly colored threads with different hues and only one dark gray or black.'
 
 export function PaletteStep({
   target,
@@ -25,8 +29,10 @@ export function PaletteStep({
   resolution,
   background,
   threads,
+  colorfulPalette,
   onBackgroundChange,
   onThreadsChange,
+  onColorfulPaletteChange,
 }: PaletteStepProps) {
   const [library, setLibrary] = useState<Thread[]>([])
   const [count, setCount] = useState(defaultCount)
@@ -57,6 +63,7 @@ export function PaletteStep({
       count,
       lockedIds,
       excludedIds,
+      { colorful: colorfulPalette },
     )
     onThreadsChange(sortLightToDark(suggestion))
   }
@@ -123,6 +130,16 @@ export function PaletteStep({
             Suggest
           </button>
         </div>
+        <label className="switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={colorfulPalette}
+            onChange={(event) => onColorfulPaletteChange(event.target.checked)}
+          />
+          <span>{colorfulSwitchLabel}</span>
+        </label>
+        <p className="hint-text">{colorfulSwitchHint}</p>
       </div>
 
       <div className="card stack">

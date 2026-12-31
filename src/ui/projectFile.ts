@@ -45,6 +45,7 @@ export const createProject = (
   layerBudgetMeters: [],
   adjustments: { ...neutralAdjustments },
   focusMode: false,
+  colorfulPalette: false,
   progressBySequencesHash: {},
   archivedResults: {},
 })

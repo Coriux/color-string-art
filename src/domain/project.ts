@@ -54,6 +54,7 @@ export interface Project {
   layerBudgetMeters: (number | undefined)[]
   adjustments?: ImageAdjustments
   focusMode?: boolean
+  colorfulPalette?: boolean
   result?: ProjectResult
   progressBySequencesHash: Record<string, SpinProgress>
   archivedResults: Record<string, ArchivedResult>
@@ -86,6 +87,8 @@ export const resultInputFingerprint = (project: Project): string =>
 export const projectAdjustments = (project: Project): ImageAdjustments => project.adjustments ?? neutralAdjustments
 
 export const projectFocusMode = (project: Project): boolean => project.focusMode === true
+
+export const projectColorfulPalette = (project: Project): boolean => project.colorfulPalette === true
 
 export const secondaryInputFingerprint = (project: Project): string => {
   const adjustments = projectAdjustments(project)
@@ -266,10 +269,10 @@ const validateAdjustments = (adjustments: unknown): ImageAdjustments => {
   } as ImageAdjustments
 }
 
-const validateFocusMode = (focusMode: unknown): boolean => {
-  if (focusMode === undefined) return false
-  requireField(typeof focusMode === 'boolean', 'focusMode')
-  return focusMode as boolean
+const validateOptionalSwitch = (value: unknown, field: string): boolean => {
+  if (value === undefined) return false
+  requireField(typeof value === 'boolean', field)
+  return value as boolean
 }
 
 export const parseProject = (json: string): Project => {
@@ -307,9 +310,10 @@ export const parseProject = (json: string): Project => {
   const progressBySequencesHash = validateProgress(fields.progressBySequencesHash)
   const archivedResults = validateArchivedResults(fields.archivedResults)
   const adjustments = validateAdjustments(fields.adjustments)
-  const focusMode = validateFocusMode(fields.focusMode)
+  const focusMode = validateOptionalSwitch(fields.focusMode, 'focusMode')
+  const colorfulPalette = validateOptionalSwitch(fields.colorfulPalette, 'colorfulPalette')
   const result = fields.result === undefined || fields.result === null ? undefined : validateResult(fields.result, false, 'result')
-  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, progressBySequencesHash, archivedResults }
+  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, colorfulPalette, progressBySequencesHash, archivedResults }
   if (result === undefined) delete project.result
   else project.result = result
   return project
