@@ -10,6 +10,11 @@ const SIMILAR_HUE_DEGREES = 35
 const SIMILAR_HUE_GAIN_FACTOR = 0.5
 const REQUIRED_CHROMATIC_THREADS = 2
 const SINGLE_DARK_NEUTRAL_MAXIMUM_COUNT = 4
+const COLORED_PIXEL_MINIMUM_CHROMA = 0.04
+const NEUTRAL_IMAGE_MAXIMUM_COLORED_SHARE = 0.03
+const NEUTRAL_THREAD_MAXIMUM_CHROMA = 0.03
+const WARM_NEUTRAL_MINIMUM_HUE_DEGREES = 30
+const WARM_NEUTRAL_MAXIMUM_HUE_DEGREES = 110
 
 export interface PaletteOptions {
   colorful?: boolean
@@ -18,6 +23,7 @@ export interface PaletteOptions {
 interface ThreadCharacter {
   isChromatic: boolean
   isDarkNeutral: boolean
+  suitsNeutralImage: boolean
   hueDegrees: number
 }
 
@@ -25,11 +31,27 @@ function threadCharacter(thread: Thread): ThreadCharacter {
   const [lightness, green, blue] = linearRgbToOklab(hexToLinearRgb(thread.hex))
   const chroma = Math.hypot(green, blue)
   const isChromatic = chroma >= CHROMATIC_MINIMUM_CHROMA
+  const hueDegrees = (Math.atan2(blue, green) * 180) / Math.PI
+  const isWarmNeutral =
+    !isChromatic && hueDegrees >= WARM_NEUTRAL_MINIMUM_HUE_DEGREES && hueDegrees <= WARM_NEUTRAL_MAXIMUM_HUE_DEGREES
   return {
     isChromatic,
     isDarkNeutral: chroma < DARK_NEUTRAL_MAXIMUM_CHROMA && lightness < DARK_NEUTRAL_MAXIMUM_LIGHTNESS,
-    hueDegrees: (Math.atan2(blue, green) * 180) / Math.PI,
+    suitsNeutralImage: chroma < NEUTRAL_THREAD_MAXIMUM_CHROMA || isWarmNeutral,
+    hueDegrees,
   }
+}
+
+function isNeutralImage(downscaled: DownscaledTarget): boolean {
+  let totalWeight = 0
+  let coloredWeight = 0
+  for (let index = 0; index < downscaled.pixelCount; index++) {
+    const weight = downscaled.weights[index]
+    const chroma = Math.hypot(downscaled.lab[index * 3 + 1], downscaled.lab[index * 3 + 2])
+    totalWeight += weight
+    if (chroma >= COLORED_PIXEL_MINIMUM_CHROMA) coloredWeight += weight
+  }
+  return totalWeight === 0 || coloredWeight / totalWeight < NEUTRAL_IMAGE_MAXIMUM_COLORED_SHARE
 }
 
 function hueDifferenceDegrees(first: number, second: number): number {
@@ -136,8 +158,9 @@ export function suggestPalette(
   excluded: string[] = [],
   options: PaletteOptions = {},
 ): Thread[] {
-  const isColorful = options.colorful === true
   const downscaled = downscale(target, weights, resolution)
+  const neutralImage = isNeutralImage(downscaled)
+  const isColorful = options.colorful === true && !neutralImage
   const backgroundLab = linearRgbToOklab(background)
   const current = new Float64Array(downscaled.pixelCount)
   for (let index = 0; index < downscaled.pixelCount; index++) {
@@ -181,8 +204,9 @@ export function suggestPalette(
   const requiredChromatic = Math.min(REQUIRED_CHROMATIC_THREADS, count - 1)
   const allowsSingleDarkNeutralOnly = count <= SINGLE_DARK_NEUTRAL_MAXIMUM_COUNT
   const isEligible = (thread: Thread): boolean => {
-    if (!isColorful) return true
     const character = characterOf(thread)
+    if (neutralImage) return character.suitsNeutralImage
+    if (!isColorful) return true
     const chosenChromatic = selected.filter((entry) => characterOf(entry).isChromatic).length
     const mustBeChromatic = requiredChromatic - chosenChromatic >= count - selected.length
     if (mustBeChromatic && !character.isChromatic) return false

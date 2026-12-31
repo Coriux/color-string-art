@@ -191,3 +191,66 @@ describe('suggestPalette in colorful mode', () => {
     expect(suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4, [], [], { colorful: false })).toEqual(normal)
   })
 })
+
+const neutralCompatibleIds = ['weiss', 'schwarz', 'dunkelgrau', 'hellgrau', 'beige', 'braun']
+
+function buildGrayscalePortraitTarget(tint: Rgb = [1, 1, 1], noise = 0) {
+  return buildTarget((x, y) => {
+    const distance = Math.hypot(x - 32, y - 30)
+    const pseudoRandom = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1
+    const gray = y > 50 ? 0.05 : distance < 16 ? 0.35 + 0.4 * (((x + y) % 9) / 8) : 0.85
+    const value = Math.pow(Math.min(1, Math.max(0, gray + noise * pseudoRandom)), 2.2)
+    return [value * tint[0], value * tint[1], value * tint[2]]
+  })
+}
+
+describe('suggestPalette for neutral images', () => {
+  it.each([3, 4, 5, 6])('grayscale target with count %i gets no chromatic thread in normal or colorful mode', (count) => {
+    const { target, weights } = buildGrayscalePortraitTarget()
+    for (const colorful of [false, true]) {
+      const palette = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, count, [], [], { colorful })
+      expect(palette).toHaveLength(count)
+      expect(palette.map((thread) => thread.id).filter((id) => !neutralCompatibleIds.includes(id))).toEqual([])
+    }
+  })
+
+  it('a black-and-white photo with slight sepia and JPEG-like noise counts as neutral', () => {
+    const { target, weights } = buildGrayscalePortraitTarget([1, 0.9, 0.72], 0.03)
+    for (const colorful of [false, true]) {
+      const palette = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 5, [], [], { colorful })
+      expect(palette.map((thread) => thread.id).filter((id) => !neutralCompatibleIds.includes(id))).toEqual([])
+    }
+  })
+
+  it('keeps a locked chromatic thread on a neutral image', () => {
+    const { target, weights } = buildGrayscalePortraitTarget()
+    const palette = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4, ['rot'], [], { colorful: true })
+    const ids = palette.map((thread) => thread.id)
+    expect(ids).toContain('rot')
+    expect(ids.filter((id) => id !== 'rot' && !neutralCompatibleIds.includes(id))).toEqual([])
+  })
+
+  it('a grayscale image with a clear colored accent is not treated as neutral', () => {
+    const red = hexToLinearRgb('#C8102E')
+    const { target, weights } = buildTarget((x, y) => {
+      if (x >= 40 && x < 56 && y >= 8 && y < 24) return red
+      const value = Math.pow(x / 63, 2.2)
+      return [value, value, value]
+    })
+    const colorful = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4, [], [], { colorful: true })
+    expect(colorful.map((thread) => thread.id)).toContain('rot')
+  })
+
+  it.each([
+    [2, 'dunkelgrau,schwarz', 'dunkelgrau,dunkelblau'],
+    [3, 'braun,dunkelgrau,schwarz', 'dunkelgrau,bordeaux,dunkelblau'],
+    [4, 'beige,braun,dunkelgrau,schwarz', 'goldgelb,braun,dunkelgrau,dunkelblau'],
+    [5, 'beige,royalblau,braun,dunkelgrau,schwarz', 'goldgelb,royalblau,braun,dunkelgrau,schwarz'],
+  ])('colorful Vermeer-like target with count %i keeps its previous suggestion', (count, normalIds, colorfulIds) => {
+    const { target, weights } = buildVermeerLikeTarget()
+    const normal = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, count)
+    const colorful = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, count, [], [], { colorful: true })
+    expect(normal.map((thread) => thread.id).join(',')).toBe(normalIds)
+    expect(colorful.map((thread) => thread.id).join(',')).toBe(colorfulIds)
+  })
+})
