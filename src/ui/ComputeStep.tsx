@@ -4,9 +4,10 @@ import { meanCoverageOf } from '../engine/layerStack.ts'
 import { renderPreview } from '../engine/preview.ts'
 import type { SolveProgress, SolveResult } from '../engine/solver.ts'
 import type { ErrorMetric, FrameConfig, LayerSequence, Thread } from '../engine/types.ts'
-import { fullSolveOf, hasSecondaryInputChanged, hasSpinProgress, isResultCurrent, resultFrame, withNewResult, withThreadLength } from '../domain/project.ts'
+import { hasSecondaryInputChanged, hasSpinProgress, isResultCurrent, resultFrame, withNewResult, withThreadLength } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
 import { truncateResult } from '../domain/threadLength.ts'
+import type { FullSolve } from '../domain/threadLength.ts'
 import { SolveCancelledError, startSolve } from '../worker/solverClient.ts'
 
 interface ComputeStepProps {
@@ -124,7 +125,12 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
   const result = project.result
   const resultIsCurrent = isResultCurrent(project)
   const secondaryInputChanged = hasSecondaryInputChanged(project)
-  const fullSolve = result === undefined ? undefined : fullSolveOf(result)
+  const fullSequences = result?.fullSequences
+  const lineOrder = result?.lineOrder
+  const fullSolve = useMemo(
+    (): FullSolve | undefined => (fullSequences === undefined || lineOrder === undefined ? undefined : { sequences: fullSequences, lineOrder }),
+    [fullSequences, lineOrder],
+  )
   const solveFrame = resultFrame(project)
   const fullMeters = useMemo(
     () => (fullSolve === undefined ? 0 : (result?.fullMeters ?? truncateResult(fullSolve, Infinity, solveFrame).totalMeters)),
