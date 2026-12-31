@@ -3,6 +3,38 @@ import type { Rgb, Thread } from './types.ts'
 
 const PALETTE_RESOLUTION = 64
 const MIX_STEPS = 11
+const CHROMATIC_MINIMUM_CHROMA = 0.08
+const DARK_NEUTRAL_MAXIMUM_LIGHTNESS = 0.5
+const SIMILAR_HUE_DEGREES = 35
+const SIMILAR_HUE_GAIN_FACTOR = 0.5
+const REQUIRED_CHROMATIC_THREADS = 2
+const SINGLE_DARK_NEUTRAL_MAXIMUM_COUNT = 4
+
+export interface PaletteOptions {
+  colorful?: boolean
+}
+
+interface ThreadCharacter {
+  isChromatic: boolean
+  isDarkNeutral: boolean
+  hueDegrees: number
+}
+
+function threadCharacter(thread: Thread): ThreadCharacter {
+  const [lightness, green, blue] = linearRgbToOklab(hexToLinearRgb(thread.hex))
+  const chroma = Math.hypot(green, blue)
+  const isChromatic = chroma >= CHROMATIC_MINIMUM_CHROMA
+  return {
+    isChromatic,
+    isDarkNeutral: !isChromatic && lightness < DARK_NEUTRAL_MAXIMUM_LIGHTNESS,
+    hueDegrees: (Math.atan2(blue, green) * 180) / Math.PI,
+  }
+}
+
+function hueDifferenceDegrees(first: number, second: number): number {
+  const difference = Math.abs(first - second) % 360
+  return difference > 180 ? 360 - difference : difference
+}
 
 export function sortLightToDark(threads: Thread[]): Thread[] {
   return threads
@@ -101,7 +133,9 @@ export function suggestPalette(
   count: number,
   locked: string[] = [],
   excluded: string[] = [],
+  options: PaletteOptions = {},
 ): Thread[] {
+  const isColorful = options.colorful === true
   const downscaled = downscale(target, weights, resolution)
   const backgroundLab = linearRgbToOklab(background)
   const current = new Float64Array(downscaled.pixelCount)
@@ -134,16 +168,51 @@ export function suggestPalette(
   const backgroundDistance = (thread: Thread) =>
     labDistance(linearRgbToOklab(hexToLinearRgb(thread.hex)), 0, backgroundLab)
 
+  const characterById = new Map<string, ThreadCharacter>()
+  const characterOf = (thread: Thread) => {
+    let character = characterById.get(thread.id)
+    if (!character) {
+      character = threadCharacter(thread)
+      characterById.set(thread.id, character)
+    }
+    return character
+  }
+  const requiredChromatic = Math.min(REQUIRED_CHROMATIC_THREADS, count - 1)
+  const allowsSingleDarkNeutralOnly = count <= SINGLE_DARK_NEUTRAL_MAXIMUM_COUNT
+  const isEligible = (thread: Thread): boolean => {
+    if (!isColorful) return true
+    const character = characterOf(thread)
+    const chosenChromatic = selected.filter((entry) => characterOf(entry).isChromatic).length
+    const mustBeChromatic = requiredChromatic - chosenChromatic >= count - selected.length
+    if (mustBeChromatic && !character.isChromatic) return false
+    const hasDarkNeutral = selected.some((entry) => characterOf(entry).isDarkNeutral)
+    return !(allowsSingleDarkNeutralOnly && character.isDarkNeutral && hasDarkNeutral)
+  }
+  const gainFactor = (thread: Thread): number => {
+    if (!isColorful) return 1
+    const character = characterOf(thread)
+    if (!character.isChromatic) return 1
+    const hasSimilarHue = selected.some((entry) => {
+      const chosen = characterOf(entry)
+      return chosen.isChromatic && hueDifferenceDegrees(chosen.hueDegrees, character.hueDegrees) <= SIMILAR_HUE_DEGREES
+    })
+    return hasSimilarHue ? SIMILAR_HUE_GAIN_FACTOR : 1
+  }
+
   while (selected.length < count && candidates.length > 0) {
-    let bestIndex = 0
+    const eligibleIndices = candidates.flatMap((thread, candidateIndex) => (isEligible(thread) ? [candidateIndex] : []))
+    const pool = eligibleIndices.length > 0 ? eligibleIndices : candidates.map((_, candidateIndex) => candidateIndex)
+    let bestIndex = pool[0]
     let bestGain = -Infinity
     let bestDistance = -Infinity
-    candidates.forEach((thread, candidateIndex) => {
+    for (const candidateIndex of pool) {
+      const thread = candidates[candidateIndex]
       const errors = errorsOf(thread)
       let gain = 0
       for (let index = 0; index < current.length; index++) {
         gain += downscaled.weights[index] * Math.max(0, current[index] - errors[index])
       }
+      gain *= gainFactor(thread)
       const distance = backgroundDistance(thread)
       const clearlyBetter = gain > bestGain + 1e-9
       const tied = Math.abs(gain - bestGain) <= 1e-9
@@ -152,7 +221,7 @@ export function suggestPalette(
         bestGain = gain
         bestDistance = distance
       }
-    })
+    }
     const [chosen] = candidates.splice(bestIndex, 1)
     selected.push(chosen)
     applyThread(chosen)

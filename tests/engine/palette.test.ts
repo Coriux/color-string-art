@@ -93,3 +93,93 @@ describe('suggestPalette', () => {
     expect(palette[0].id).toBe('orange')
   })
 })
+
+const mixColors = (from: Rgb, to: Rgb, share: number): Rgb => [
+  from[0] + (to[0] - from[0]) * share,
+  from[1] + (to[1] - from[1]) * share,
+  from[2] + (to[2] - from[2]) * share,
+]
+
+function buildVermeerLikeTarget() {
+  const black = hexToLinearRgb('#121212')
+  const gray = hexToLinearRgb('#555555')
+  const shadow = hexToLinearRgb('#5E4A38')
+  const skin = hexToLinearRgb('#D8C29C')
+  const turbanBlue = hexToLinearRgb('#2A4F9A')
+  const ochre = hexToLinearRgb('#E0B430')
+  return buildTarget((x, y) => {
+    if (x >= 36 && x < 44 && y >= 6 && y < 14) return turbanBlue
+    if (x >= 50 && x < 56 && y >= 48 && y < 54) return ochre
+    if (x < 32) return mixColors(black, gray, y / (resolution - 1))
+    return mixColors(shadow, skin, (x - 32) / 31)
+  })
+}
+
+const blueThreadIds = ['dunkelblau', 'royalblau', 'himmelblau']
+const darkNeutralIds = ['schwarz', 'dunkelgrau']
+const chromaticThreadIds = defaultThreadLibrary
+  .filter((thread) => !['weiss', 'schwarz', 'dunkelgrau', 'hellgrau', 'beige', 'braun', 'dunkelgruen'].includes(thread.id))
+  .map((thread) => thread.id)
+
+describe('suggestPalette in colorful mode', () => {
+  it('Vermeer-like target: normal mode omits the small blue region, colorful mode includes a blue thread', () => {
+    const { target, weights } = buildVermeerLikeTarget()
+    const normal = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4)
+    const colorful = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4, [], [], { colorful: true })
+    expect(normal.some((thread) => blueThreadIds.includes(thread.id))).toBe(false)
+    expect(colorful.some((thread) => blueThreadIds.includes(thread.id))).toBe(true)
+    expect(colorful).toHaveLength(4)
+    expect(colorful).toEqual(sortLightToDark(colorful))
+  })
+
+  it.each([2, 3, 4, 5])('picks at least min(2, count - 1) chromatic threads for count %i', (count) => {
+    const { target, weights } = buildVermeerLikeTarget()
+    const colorful = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, count, [], [], { colorful: true })
+    expect(colorful).toHaveLength(count)
+    const chromaticCount = colorful.filter((thread) => chromaticThreadIds.includes(thread.id)).length
+    expect(chromaticCount).toBeGreaterThanOrEqual(Math.min(2, count - 1))
+  })
+
+  it('uses only one of Black and Dark gray when count is at most 4', () => {
+    const { target, weights } = buildVermeerLikeTarget()
+    const normal = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4)
+    expect(normal.filter((thread) => darkNeutralIds.includes(thread.id))).toHaveLength(2)
+    const colorful = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4, [], [], { colorful: true })
+    expect(colorful.filter((thread) => darkNeutralIds.includes(thread.id)).length).toBeLessThanOrEqual(1)
+  })
+
+  it('halves the gain of hues close to an already chosen thread so a distinct hue wins', () => {
+    const royalBlue = hexToLinearRgb('#1F4FB4')
+    const navy = hexToLinearRgb('#1B2A6B')
+    const skyBlue = hexToLinearRgb('#4FA3E0')
+    const { target, weights } = buildTarget((x, y) => {
+      if (x >= 48 && y >= 48) return orange
+      if (x < 22) return royalBlue
+      if (x < 43) return navy
+      return skyBlue
+    })
+    const normal = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 3)
+    const colorful = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 3, [], [], { colorful: true })
+    expect(normal.map((thread) => thread.id)).not.toContain('orange')
+    expect(colorful.map((thread) => thread.id)).toContain('orange')
+  })
+
+  it('still respects locked and excluded threads', () => {
+    const { target, weights } = buildVermeerLikeTarget()
+    const colorful = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4, ['dunkelgrau'], ['royalblau'], {
+      colorful: true,
+    })
+    const ids = colorful.map((thread) => thread.id)
+    expect(colorful).toHaveLength(4)
+    expect(ids).toContain('dunkelgrau')
+    expect(ids).not.toContain('royalblau')
+    expect(ids).not.toContain('schwarz')
+    expect(colorful).toEqual(sortLightToDark(colorful))
+  })
+
+  it('behaves exactly like the normal suggestion when colorful is off', () => {
+    const { target, weights } = buildVermeerLikeTarget()
+    const normal = suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4)
+    expect(suggestPalette(target, weights, resolution, defaultThreadLibrary, white, 4, [], [], { colorful: false })).toEqual(normal)
+  })
+})
