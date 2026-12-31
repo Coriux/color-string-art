@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent } from 'react'
-import { applyBrush, circleWeights } from '../domain/imageInput.ts'
-import { linearToSrgb } from '../engine/color.ts'
+import { applyBrush, circleWeights, effectiveWeights, hasImportantWeight, importantWeight, normalWeight, unimportantWeight } from '../domain/imageInput.ts'
+import { targetToRgba } from './targetImage.ts'
 
 interface MaskBrushProps {
   target: Float32Array
   resolution: number
   initialWeights?: Float32Array
+  focusMode: boolean
   onWeightsChange: (weights: Float32Array) => void
+  onFocusModeChange: (focusMode: boolean) => void
 }
 
 interface BrushTool {
@@ -16,25 +18,13 @@ interface BrushTool {
 }
 
 const tools: BrushTool[] = [
-  { label: 'Important', value: 4 },
-  { label: 'Unimportant', value: 0.25 },
-  { label: 'Eraser', value: 1 },
+  { label: 'Important', value: importantWeight },
+  { label: 'Unimportant', value: unimportantWeight },
+  { label: 'Eraser', value: normalWeight },
 ]
 
-function toSrgbByte(linear: number): number {
-  return Math.round(Math.min(1, Math.max(0, linearToSrgb(linear))) * 255)
-}
-
-function buildBaseImage(target: Float32Array, resolution: number): Uint8ClampedArray {
-  const base = new Uint8ClampedArray(resolution * resolution * 4)
-  for (let index = 0; index < resolution * resolution; index++) {
-    base[index * 4] = toSrgbByte(target[index * 3])
-    base[index * 4 + 1] = toSrgbByte(target[index * 3 + 1])
-    base[index * 4 + 2] = toSrgbByte(target[index * 3 + 2])
-    base[index * 4 + 3] = 255
-  }
-  return base
-}
+const focusModeLabel = 'Focus mode – everything not marked Important counts as unimportant'
+const focusModeHint = 'Mark your subject with Important first'
 
 function blend(base: number, overlay: number, share: number): number {
   return Math.round(base * (1 - share) + overlay * share)
@@ -69,26 +59,34 @@ function renderWithOverlay(base: Uint8ClampedArray, weights: Float32Array): Imag
   return new ImageData(pixels, Math.sqrt(weights.length), Math.sqrt(weights.length))
 }
 
-export function MaskBrush({ target, resolution, initialWeights, onWeightsChange }: MaskBrushProps) {
-  const [toolValue, setToolValue] = useState(4)
+export function MaskBrush({ target, resolution, initialWeights, focusMode, onWeightsChange, onFocusModeChange }: MaskBrushProps) {
+  const [toolValue, setToolValue] = useState(importantWeight)
+  const [hasImportant, setHasImportant] = useState(() => (initialWeights ? hasImportantWeight(initialWeights) : false))
   const [brushRadius, setBrushRadius] = useState(Math.max(2, Math.round(resolution / 20)))
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const weightsRef = useRef<Float32Array | null>(null)
   const baseRef = useRef<Uint8ClampedArray | null>(null)
   const lastPointRef = useRef<{ x: number; y: number } | null>(null)
+  const focusModeRef = useRef(focusMode)
 
   const redraw = useCallback(() => {
     const context = canvasRef.current?.getContext('2d')
     if (!context) return
     if (!baseRef.current || !weightsRef.current) return
-    context.putImageData(renderWithOverlay(baseRef.current, weightsRef.current), 0, 0)
+    context.putImageData(renderWithOverlay(baseRef.current, effectiveWeights(weightsRef.current, focusModeRef.current)), 0, 0)
   }, [])
 
   useEffect(() => {
-    baseRef.current = buildBaseImage(target, resolution)
+    baseRef.current = targetToRgba(target, resolution)
     weightsRef.current = initialWeights ? initialWeights.slice() : circleWeights(resolution)
+    setHasImportant(hasImportantWeight(weightsRef.current))
     redraw()
   }, [target, resolution, initialWeights, redraw])
+
+  useEffect(() => {
+    focusModeRef.current = focusMode
+    redraw()
+  }, [focusMode, redraw])
 
   const toImagePoint = (event: PointerEvent<HTMLCanvasElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -134,11 +132,14 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
   const handlePointerEnd = () => {
     if (!lastPointRef.current) return
     lastPointRef.current = null
-    if (weightsRef.current) onWeightsChange(weightsRef.current.slice())
+    if (!weightsRef.current) return
+    setHasImportant(hasImportantWeight(weightsRef.current))
+    onWeightsChange(weightsRef.current.slice())
   }
 
   const handleReset = () => {
     weightsRef.current = circleWeights(resolution)
+    setHasImportant(false)
     redraw()
     onWeightsChange(weightsRef.current.slice())
   }
@@ -150,6 +151,15 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
   return (
     <section className="split-layout">
       <div className="split-side card">
+        <label className="switch">
+          <input type="checkbox" role="switch" checked={focusMode} onChange={(event) => onFocusModeChange(event.target.checked)} />
+          <span>{focusModeLabel}</span>
+        </label>
+        {focusMode && !hasImportant && (
+          <p role="status" className="banner banner-warning">
+            {focusModeHint}
+          </p>
+        )}
         <div className="segmented">
           {tools.map((tool) => (
             <button
@@ -173,7 +183,11 @@ export function MaskBrush({ target, resolution, initialWeights, onWeightsChange 
             onChange={handleRadiusChange}
           />
         </label>
-        <p className="hint-text">Green: important (4x). Red: unimportant (0.25x). Eraser resets to normal.</p>
+        <p className="hint-text">
+          {focusMode
+            ? 'Green: important (4x). Red: unimportant (0.25x) – in focus mode this includes everything unmarked.'
+            : 'Green: important (4x). Red: unimportant (0.25x). Eraser resets to normal.'}
+        </p>
         <button type="button" className="button-ghost" onClick={handleReset}>
           Reset all
         </button>

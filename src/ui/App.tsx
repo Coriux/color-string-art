@@ -311,7 +311,9 @@ export default function App() {
           target={adjustedTarget}
           resolution={project.frame.simResolution}
           initialWeights={data.weights}
+          focusMode={focusMode}
           onWeightsChange={handleWeightsChange}
+          onFocusModeChange={(next) => commitProject({ focusMode: next }, false)}
         />
       )}
       {hasImage && step === 'palette' && adjustedTarget && focusedWeights && (
