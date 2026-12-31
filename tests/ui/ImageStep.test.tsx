@@ -70,6 +70,33 @@ describe('ImageStep samples', () => {
     expect(onCropChange).toHaveBeenCalled()
   })
 
+  it('starts a sample with its hand-picked crop', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Blob(['jpg'], { type: 'image/jpeg' }))))
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 960, height: 720, close: vi.fn() }))
+    const onCropChange = vi.fn()
+    const onImageReady = vi.fn()
+    render(<ImageStep onImageReady={onImageReady} onCropChange={onCropChange} />)
+    const clownfish = sampleImages.find((sample) => sample.id === 'clownfish')!
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: clownfish.title }))
+    })
+    await waitFor(() => expect(onCropChange).toHaveBeenCalledTimes(1))
+    expect(onCropChange).toHaveBeenCalledWith(clownfish.crop)
+    expect(onImageReady.mock.calls[0][0].crop).toEqual(clownfish.crop)
+  })
+
+  it('keeps the centered crop for an uploaded photo', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 960, height: 720, close: vi.fn() }))
+    const onCropChange = vi.fn()
+    const { container } = render(<ImageStep onImageReady={vi.fn()} onCropChange={onCropChange} />)
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(['jpg'], 'own.jpg', { type: 'image/jpeg' })] } })
+    })
+    await waitFor(() => expect(onCropChange).toHaveBeenCalledTimes(1))
+    expect(onCropChange).toHaveBeenCalledWith({ left: 120, top: 0, size: 720 })
+  })
+
   it('shows a loading state while fetching', async () => {
     let resolveFetch: (response: Response) => void = () => {}
     vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>((resolve) => { resolveFetch = resolve })))

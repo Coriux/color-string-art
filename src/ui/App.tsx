@@ -111,8 +111,7 @@ export default function App() {
   }, [replaceOpen, saveProject])
 
   const handleImageReady = (payload: ImageReadyPayload) => {
-    const size = Math.min(payload.width, payload.height)
-    const crop = { left: (payload.width - size) / 2, top: (payload.height - size) / 2, size }
+    const crop = payload.crop
     cropRef.current = crop
     const weights = circleWeights(defaultFrame.simResolution)
     const project = createProject(

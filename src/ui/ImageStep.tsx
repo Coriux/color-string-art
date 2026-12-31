@@ -12,6 +12,7 @@ export interface ImageReadyPayload {
   height: number
   rgba: Uint8ClampedArray
   fileName: string
+  crop: CropSquare
 }
 
 interface ImageStepProps {
@@ -75,9 +76,10 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
     [image, onCropChange],
   )
 
-  const loadImageFile = async (file: File) => {
+  const loadImageFile = async (file: File, sampleCrop?: CropSquare) => {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
     const fitted = fitWithin(bitmap.width, bitmap.height, maxImageSide)
+    const scale = fitted.width / bitmap.width
     const canvas = document.createElement('canvas')
     canvas.width = fitted.width
     canvas.height = fitted.height
@@ -88,7 +90,13 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
     bitmap.close()
     const rgba = flattenOnWhite(context.getImageData(0, 0, fitted.width, fitted.height).data)
     context.putImageData(new ImageData(rgba, fitted.width, fitted.height), 0, 0)
-    const initialCrop = centeredCrop(fitted.width, fitted.height)
+    const initialCrop = sampleCrop
+      ? clampCrop(
+          { left: sampleCrop.left * scale, top: sampleCrop.top * scale, size: sampleCrop.size * scale },
+          fitted.width,
+          fitted.height,
+        )
+      : centeredCrop(fitted.width, fitted.height)
     setImage({ width: fitted.width, height: fitted.height, rgba, canvas })
     setCrop(initialCrop)
     onImageReady({
@@ -97,6 +105,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
       height: fitted.height,
       rgba,
       fileName: file.name,
+      crop: initialCrop,
     })
     onCropChange(initialCrop)
   }
@@ -124,7 +133,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
       const response = await fetch(sampleUrl(sample))
       if (!response.ok) throw new Error(`Sample request failed (${response.status})`)
       const blob = await response.blob()
-      await loadImageFile(new File([blob], `${sample.title}.jpg`, { type: blob.type || 'image/jpeg' }))
+      await loadImageFile(new File([blob], `${sample.title}.jpg`, { type: blob.type || 'image/jpeg' }), sample.crop)
     }, sampleErrorText)
 
   const openPreview = (sample: SampleImage, opener: HTMLElement) => {
