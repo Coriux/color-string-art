@@ -1,3 +1,9 @@
+import { linearToSrgb } from './color.ts'
+import { segmentLengthMm } from './geometry.ts'
+import { meanCoverageOf } from './layerStack.ts'
+import type { SolveProgress, SolveResult } from './solver.ts'
+import type { FrameConfig, LayerSequence, StringStep } from './types.ts'
+
 export interface ClassicSettings {
   pinCount: number
   minDistance: number
@@ -115,6 +121,7 @@ export function createClassicSolver(gray: Uint8Array, size: number, settings: Cl
         bestPin = candidate
       }
     }
+    if (bestPin < 0) return -1
     const key = bestPin * pinCount + pin
     const start = starts[key]
     const end = start + lengths[key]
@@ -135,5 +142,119 @@ export function createClassicSolver(gray: Uint8Array, size: number, settings: Cl
       return pin
     },
     nextPin,
+  }
+}
+
+export const classicResolution = 500
+export const classicLineLimit = 20000
+
+export interface ClassicLayout {
+  firstPinAngle: number
+  toAppPin: (classicPin: number) => number
+}
+
+export function classicLayout(pinCount: number): ClassicLayout {
+  const shift = pinCount % 4 === 0 ? pinCount / 4 : 0
+  return {
+    firstPinAngle: shift > 0 ? 0 : -Math.PI / 2,
+    toAppPin: (classicPin) => (classicPin + shift) % pinCount,
+  }
+}
+
+const toSrgbByte = (linear: number): number => Math.round(linearToSrgb(Math.min(1, Math.max(0, linear))) * 255)
+
+const openCvGray = (red: number, green: number, blue: number): number => (red * 4899 + green * 9617 + blue * 1868 + 8192) >> 14
+
+function sampleBilinear(target: Float32Array, resolution: number, x: number, y: number, channel: number): number {
+  const clampedX = Math.min(resolution - 1, Math.max(0, x))
+  const clampedY = Math.min(resolution - 1, Math.max(0, y))
+  const left = Math.floor(clampedX)
+  const top = Math.floor(clampedY)
+  const right = Math.min(resolution - 1, left + 1)
+  const bottom = Math.min(resolution - 1, top + 1)
+  const weightX = clampedX - left
+  const weightY = clampedY - top
+  const at = (column: number, row: number) => target[(row * resolution + column) * 3 + channel]
+  const upper = at(left, top) * (1 - weightX) + at(right, top) * weightX
+  const lower = at(left, bottom) * (1 - weightX) + at(right, bottom) * weightX
+  return upper * (1 - weightY) + lower * weightY
+}
+
+export function classicGrayFromTarget(target: Float32Array, targetResolution: number, size: number): Uint8Array {
+  const gray = new Uint8Array(size * size)
+  const scale = targetResolution / size
+  for (let row = 0; row < size; row++) {
+    const sourceY = (row + 0.5) * scale - 0.5
+    for (let column = 0; column < size; column++) {
+      const sourceX = (column + 0.5) * scale - 0.5
+      const channelByte = (channel: number) =>
+        toSrgbByte(
+          targetResolution === size
+            ? target[(row * size + column) * 3 + channel]
+            : sampleBilinear(target, targetResolution, sourceX, sourceY, channel),
+        )
+      gray[row * size + column] = openCvGray(channelByte(0), channelByte(1), channelByte(2))
+    }
+  }
+  return gray
+}
+
+export interface ClassicSolveInput {
+  frame: FrameConfig
+  target: Float32Array
+  targetResolution: number
+  weights: Float32Array
+  totalBudgetMeters?: number
+  maxLines?: number
+}
+
+const PROGRESS_INTERVAL = 50
+const WRAP_DIRECTION = 'cw'
+
+export function solveClassic(
+  input: ClassicSolveInput,
+  onProgress?: (progress: SolveProgress) => void,
+  shouldCancel?: () => boolean,
+): SolveResult {
+  const { frame } = input
+  const layout = classicLayout(frame.pinCount)
+  const solver = createClassicSolver(classicGrayFromTarget(input.target, input.targetResolution, classicResolution), classicResolution, {
+    ...classicDefaults,
+    pinCount: frame.pinCount,
+    minDistance: frame.minPinGap,
+    firstPinAngle: layout.firstPinAngle,
+  })
+  const budget = input.totalBudgetMeters ?? Infinity
+  const maxLines = input.maxLines ?? classicLineLimit
+  const start: StringStep = { pin: layout.toAppPin(solver.pin), direction: WRAP_DIRECTION }
+  const steps: StringStep[] = []
+  let meters = 0
+
+  const snapshot = (): SolveProgress => ({ lines: steps.length, metersPerLayer: [meters], sequences: [{ start, steps: steps.slice() }] })
+
+  const finish = (stoppedBecause: SolveResult['stoppedBecause']): SolveResult => {
+    onProgress?.(snapshot())
+    const sequences: LayerSequence[] = [{ start, steps }]
+    return {
+      sequences,
+      linesPerLayer: [steps.length],
+      metersPerLayer: [meters],
+      meanCoverage: meanCoverageOf(sequences, frame, input.weights),
+      lineOrder: steps.map(() => 0),
+      stoppedBecause,
+    }
+  }
+
+  for (;;) {
+    if (shouldCancel?.()) return finish('cancelled')
+    if (steps.length >= maxLines) return finish('lineLimit')
+    const classicPin = solver.nextPin()
+    if (classicPin < 0) return finish('noGain')
+    const step: StringStep = { pin: layout.toAppPin(classicPin), direction: WRAP_DIRECTION }
+    const lengthMeters = segmentLengthMm(steps.length === 0 ? start : steps[steps.length - 1], step, frame) / 1000
+    if (meters + lengthMeters > budget) return finish('budget')
+    steps.push(step)
+    meters += lengthMeters
+    if (steps.length % PROGRESS_INTERVAL === 0) onProgress?.(snapshot())
   }
 }

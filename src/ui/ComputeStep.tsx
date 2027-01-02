@@ -29,6 +29,7 @@ const lengthSliderStep = 10
 const stopReasonTexts: Record<SolveResult['stoppedBecause'], string> = {
   noGain: 'No further improvement',
   budget: 'Thread target reached',
+  lineLimit: 'Line limit reached',
   cancelled: 'Cancelled',
 }
 

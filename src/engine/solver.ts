@@ -26,7 +26,7 @@ export interface SolveResult {
   metersPerLayer: number[]
   meanCoverage: number
   lineOrder: number[]
-  stoppedBecause: 'noGain' | 'budget' | 'cancelled'
+  stoppedBecause: 'noGain' | 'budget' | 'lineLimit' | 'cancelled'
 }
 
 interface Candidate {

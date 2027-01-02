@@ -84,6 +84,13 @@ describe('ComputeStep', () => {
     expect(onRunningChange).toHaveBeenLastCalledWith(false)
   })
 
+  it('names the line limit as the stop reason', async () => {
+    renderStep(buildProject(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Recompute' }))
+    await act(async () => finishSolve({ sequences, linesPerLayer: [1], metersPerLayer: [1], meanCoverage: 0.5, lineOrder: [0], stoppedBecause: 'lineLimit' }))
+    expect(screen.getByText('Line limit reached')).toBeTruthy()
+  })
+
   it('shows a non-blocking hint when crop, mask, metric or budgets changed after computing', () => {
     const project = buildProject(false)
     const { unmount } = renderStep(project)
