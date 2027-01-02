@@ -113,7 +113,9 @@ describe('ComputeStep', () => {
     const advanced = container.querySelector('details.advanced-section') as HTMLDetailsElement
     expect(advanced.open).toBe(false)
     expect(advanced.querySelector('summary')?.textContent).toBe('Advanced')
-    const maximum = screen.getByLabelText('Maximum thread length (m)') as HTMLInputElement
+    const maximum = screen.getByLabelText('Thread target (m)') as HTMLInputElement
+    expect(screen.getByText(/^Computes up to the thread target/)).toBeTruthy()
+    expect(advanced.contains(screen.getByText(/^The computation lays about this much thread/))).toBe(true)
     expect(advanced.contains(maximum)).toBe(true)
     expect(maximum.value).toBe('2000')
     expect(advanced.contains(screen.getByLabelText('Maximum Red (m, optional)'))).toBe(true)

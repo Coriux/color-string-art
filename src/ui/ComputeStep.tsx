@@ -28,7 +28,7 @@ const lengthSliderStep = 10
 
 const stopReasonTexts: Record<SolveResult['stoppedBecause'], string> = {
   noGain: 'No further improvement',
-  budget: 'Maximum thread length reached',
+  budget: 'Thread target reached',
   cancelled: 'Cancelled',
 }
 
@@ -40,7 +40,7 @@ const lengthConfirmText =
 
 const legacyLengthText = 'Recompute once to change the thread length afterwards without a new computation.'
 
-const beforeComputeText = 'Computes up to the maximum thread length (see Advanced). Afterwards you can shorten the thread without recomputing.'
+const beforeComputeText = 'Computes up to the thread target (see Advanced). Afterwards you can shorten the thread without recomputing.'
 
 const metricTexts = {
   oklab: 'Perceptual compares colors the way the eye judges differences; it keeps dark areas and contrast crisp.',
@@ -336,7 +336,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
           <summary>Advanced</summary>
           <div className="stack">
             <label>
-              <span>Maximum thread length (m)</span>
+              <span>Thread target (m)</span>
               <input
                 type="number"
                 min={1}
@@ -346,7 +346,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
                 onChange={(event) => handleTotalBudgetChange(event.target.value)}
               />
             </label>
-            <p className="hint-text">The computation stops here at the latest.</p>
+            <p className="hint-text">The computation lays about this much thread and stops earlier only if more thread would not improve the picture.</p>
             {project.threads.map((thread, index) => (
               <label key={thread.id}>
                 <span>Maximum {thread.name} (m, optional)</span>
