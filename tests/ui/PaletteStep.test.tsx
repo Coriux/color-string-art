@@ -96,7 +96,7 @@ describe('PaletteStep mode choice', () => {
     renderWithEngine('layered')
     expect(screen.getByRole('button', { name: 'Color (layered)' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Classic black & white' }).getAttribute('aria-pressed')).toBe('false')
-    expect(screen.getByText('Your 2019 algorithm: one black thread on a white board.')).toBeTruthy()
+    expect(screen.getByText('One black thread on a white board: each line goes where the picture is darkest.')).toBeTruthy()
   })
 
   it('reports the chosen mode', () => {
