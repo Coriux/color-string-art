@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, PointerEvent } from 'react'
+import type { ChangeEvent } from 'react'
 import { applyBrush, circleWeights, effectiveWeights, hasImportantWeight, importantWeight, normalWeight, unimportantWeight } from '../domain/imageInput.ts'
 import { targetToRgba } from './targetImage.ts'
+import { useBrushStroke } from './brushStroke.ts'
 
 interface MaskBrushProps {
   target: Float32Array
@@ -66,7 +67,6 @@ export function MaskBrush({ target, resolution, initialWeights, focusMode, onWei
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const weightsRef = useRef<Float32Array | null>(null)
   const baseRef = useRef<Uint8ClampedArray | null>(null)
-  const lastPointRef = useRef<{ x: number; y: number } | null>(null)
   const focusModeRef = useRef(focusMode)
 
   const redraw = useCallback(() => {
@@ -88,54 +88,19 @@ export function MaskBrush({ target, resolution, initialWeights, focusMode, onWei
     redraw()
   }, [focusMode, redraw])
 
-  const toImagePoint = (event: PointerEvent<HTMLCanvasElement>) => {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    return {
-      x: ((event.clientX - bounds.left) / bounds.width) * resolution - 0.5,
-      y: ((event.clientY - bounds.top) / bounds.height) * resolution - 0.5,
-    }
-  }
-
-  const paintTo = (point: { x: number; y: number }) => {
-    const weights = weightsRef.current
-    if (!weights) return
-    const previous = lastPointRef.current ?? point
-    const distance = Math.hypot(point.x - previous.x, point.y - previous.y)
-    const steps = Math.max(1, Math.ceil(distance / Math.max(1, brushRadius / 2)))
-    for (let step = 1; step <= steps; step++) {
-      const share = step / steps
-      applyBrush(
-        weights,
-        resolution,
-        previous.x + (point.x - previous.x) * share,
-        previous.y + (point.y - previous.y) * share,
-        brushRadius,
-        toolValue,
-      )
-    }
-    lastPointRef.current = point
-    redraw()
-  }
-
-  const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (event.button !== 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    lastPointRef.current = null
-    paintTo(toImagePoint(event))
-  }
-
-  const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (!lastPointRef.current) return
-    paintTo(toImagePoint(event))
-  }
-
-  const handlePointerEnd = () => {
-    if (!lastPointRef.current) return
-    lastPointRef.current = null
-    if (!weightsRef.current) return
-    setHasImportant(hasImportantWeight(weightsRef.current))
-    onWeightsChange(weightsRef.current.slice())
-  }
+  const strokeHandlers = useBrushStroke({
+    resolution,
+    radius: brushRadius,
+    paintAt(x, y) {
+      if (weightsRef.current) applyBrush(weightsRef.current, resolution, x, y, brushRadius, toolValue)
+    },
+    onStrokeChange: redraw,
+    onStrokeEnd() {
+      if (!weightsRef.current) return
+      setHasImportant(hasImportantWeight(weightsRef.current))
+      onWeightsChange(weightsRef.current.slice())
+    },
+  })
 
   const handleReset = () => {
     weightsRef.current = circleWeights(resolution)
@@ -199,10 +164,7 @@ export function MaskBrush({ target, resolution, initialWeights, focusMode, onWei
             className="work-canvas brush-canvas"
             width={resolution}
             height={resolution}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerEnd}
-            onPointerCancel={handlePointerEnd}
+            {...strokeHandlers}
           />
         </div>
       </div>

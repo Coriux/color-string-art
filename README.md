@@ -25,6 +25,10 @@ npm run dev
 
 [docs/superpowers/specs/2026-12-09-color-string-art-design.md](docs/superpowers/specs/2026-12-09-color-string-art-design.md)
 
+## Portrait prep
+
+The Adjust step has an optional "Portrait prep": it finds the subject automatically in the browser (BiRefNet-lite, 98 MB, downloaded once and cached), then puts it on a uniform gray background with a soft dark outline, local contrast and light smoothing – the look that makes portraits and animals readable in thread. Presets for portraits, animals and paintings; a brush corrects the subject. A PNG with a transparent background skips the download. Desktop browsers only; the photo never leaves the device.
+
 ## Sample images
 
 Built-in samples live in `public/samples/` and are offered as one-click thumbnails in the Image step. All are public domain or CC0.
@@ -41,6 +45,11 @@ Built-in samples live in `public/samples/` and are offered as one-click thumbnai
 ## Image credit
 
 `tests/fixtures/clownfish.jpg`: "Common clownfish.jpg" from Wikimedia Commons, public domain, photographed by Jan Derk. Source: https://commons.wikimedia.org/wiki/File:Common_clownfish.jpg
+
+## Third-party components
+
+- [onnxruntime-web](https://github.com/microsoft/onnxruntime) (Microsoft, MIT) runs the subject detection; it is loaded only when Portrait prep is switched on.
+- [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) (Zheng Peng et al., MIT): the lite model, as the ONNX export [studioludens/birefnet-lite-512](https://huggingface.co/studioludens/birefnet-lite-512) (MIT), is downloaded at runtime from Hugging Face at a pinned revision. It is not part of this repository.
 
 ## License
 

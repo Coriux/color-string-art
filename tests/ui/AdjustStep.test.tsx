@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { AdjustStep } from '../../src/ui/AdjustStep.tsx'
 import { neutralAdjustments } from '../../src/domain/imageAdjustments.ts'
 import type { ImageAdjustments } from '../../src/domain/imageAdjustments.ts'
+import { defaultPortraitPrep } from '../../src/domain/portraitPrep.ts'
+import type { PortraitPanel } from '../../src/ui/AdjustStep.tsx'
 
 afterEach(cleanup)
 
@@ -67,5 +69,59 @@ describe('AdjustStep', () => {
     expect(onChange).toHaveBeenLastCalledWith({ ...switchedOn, contrast: 0, saturation: 20 })
     fireEvent.click(screen.getByRole('button', { name: 'Reset all' }))
     expect(onChange).toHaveBeenLastCalledWith(switchedOn)
+  })
+})
+
+describe('AdjustStep portrait prep', () => {
+  const portraitPanel = (enabled: boolean): PortraitPanel => ({
+    card: {
+      settings: { ...defaultPortraitPrep, enabled },
+      hasMask: true,
+      subjectMissing: false,
+      support: { supported: true },
+      modelCached: true,
+      detection: { status: 'idle' },
+      isPreparing: false,
+      onEnable: vi.fn(),
+      onSettingsChange: vi.fn(),
+      onDetectAgain: vi.fn(),
+      onCancelDetection: vi.fn(),
+      onRemoveModel: vi.fn(),
+    },
+    preparedTarget: new Float32Array(resolution * resolution * 3).fill(0.2),
+    correction: {
+      mask: { width: 4, height: 4, values: new Uint8ClampedArray(16) },
+      sourceWidth: 4,
+      sourceHeight: 4,
+      crop: { left: 0, top: 0, size: 4 },
+      onMaskChange: vi.fn(),
+    },
+  })
+
+  const renderWithPortrait = (panel: PortraitPanel) =>
+    render(
+      <AdjustStep
+        target={new Float32Array(resolution * resolution * 3).fill(0.5)}
+        resolution={resolution}
+        adjustments={neutralAdjustments}
+        onAdjustmentsChange={vi.fn()}
+        portrait={panel}
+      />,
+    )
+
+  it('shows the portrait prep card above the adjustments', () => {
+    renderWithPortrait(portraitPanel(false))
+    const prepSwitch = screen.getByRole('switch', { name: 'Portrait prep' })
+    const adjustSwitch = screen.getByRole('switch', { name: 'Enable adjustments' })
+    expect(prepSwitch.compareDocumentPosition(adjustSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('replaces the before image with the subject brush while correcting', () => {
+    renderWithPortrait(portraitPanel(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Correct subject' }))
+    expect(screen.getByLabelText('Correct subject')).toBeTruthy()
+    expect(screen.queryByLabelText('Before')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Done correcting' }))
+    expect(screen.getByLabelText('Before')).toBeTruthy()
   })
 })

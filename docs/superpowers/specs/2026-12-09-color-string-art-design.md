@@ -108,10 +108,11 @@ Muss sich an der alten Web-App orientieren, die gut funktioniert hat, und sie er
 ## 7. Bedienablauf
 
 1. Bild laden → Ausschnitt (Kreis) wählen.
-2. Optional: Wichtigkeits-Pinsel über das Motiv.
-3. Farben: Vorschlag aus Garn-Bibliothek prüfen/anpassen, Reihenfolge prüfen.
-4. Berechnen (Live-Vorschau, Fortschritt) → Ergebnis mit Metern je Farbe; bei Bedarf Parameter ändern und neu rechnen.
-5. Projekt speichern → Spann-Modus.
+2. Optional: Anpassen, darin „Portrait prep“ (Motiv freistellen, grauer Hintergrund, Kontur, siehe §12).
+3. Optional: Wichtigkeits-Pinsel über das Motiv.
+4. Farben: Vorschlag aus Garn-Bibliothek prüfen/anpassen, Reihenfolge prüfen.
+5. Berechnen (Live-Vorschau, Fortschritt) → Ergebnis mit Metern je Farbe; bei Bedarf Parameter ändern und neu rechnen.
+6. Projekt speichern → Spann-Modus.
 
 ## 8. Technische Entscheidungen (Claudes Calls, korrigierbar)
 
@@ -160,3 +161,41 @@ Von Chris entschieden:
 ## 11. Spike-Artefakte
 
 Wegwerf-Prototyp (Python/numpy) und Vergleichsbilder liegen nur temporär im Session-Scratchpad und werden nicht übernommen. Erkenntnisse sind in §4 und §5 eingeflossen.
+
+## 12. Porträt-Vorbereitung mit automatischer Freistellung (02.01.2027)
+
+Ziel: den Look der alten Yoda-Vorlage (grauer Hintergrund, weiche dunkle Kontur, lokaler Kontrast, leicht malerisch geglättet) ohne Photoshop in der App erzeugen. Die Galerie-Runden 3–5 haben gezeigt, dass diese Vorbereitung Katze, Einstein, Van Gogh, Mae Jemison und den weißen Bart deutlich lesbarer macht.
+
+**Bedienung (Schritt „Adjust“, Karte „Portrait prep“ oben)**
+- Schalter an → beim ersten Mal Nachfrage „Download subject detection (98 MB, once)?“. Danach Fortschrittsbalken, „Finding subject…“, dann die Regler.
+- Voreinstellungen: Portrait, Animal, Painting. Einzeln überschreibbar: Hintergrundgrau (0–255, Standard 108), Kontur (0–100 %), lokaler Kontrast (0–100), Glättung (Off/Light/Strong = 0/1/2 bilaterale Durchgänge).
+- „Correct subject“: Pinsel mit Add/Remove auf dem Rohbild (Hintergrund abgedunkelt), z. B. für einen Ast, Stock oder eine fehlende Pfote.
+- „Mark subject as important“ (Standard an): Motiv plus ein schmaler Saum für die Kontur bekommen im Wichtigkeits-Pinsel Gewicht 4 (wichtig). Der Fokusmodus wird dabei nicht eingeschaltet; ist er an, gelten wie bisher alle normalen Pixel als 0,25. Ausschalten setzt das Motiv wieder auf normal, eigene Pinselstriche außerhalb bleiben.
+- „Detect again“, „Remove downloaded model (98 MB)“ und „About subject detection“ (Quellen, Lizenzen).
+- PNG mit echter Transparenz: Der Alphakanal wird vor dem Einfärben auf Weiß als Motivmaske übernommen, kein Download nötig (auch auf dem Handy).
+- Handy, Tablet oder Gerät mit < 4 GB Speicher (`navigator.deviceMemory`): klarer Hinweis statt Absturz, Schalter aus. Fehler (Speicher, Netz, Browser) erscheinen als Hinweis, der Schalter geht zurück auf aus.
+
+**Freistellung**
+- Modell: BiRefNet-lite (ZhengPeng7, MIT) als 512×512-ONNX-Export `studioludens/birefnet-lite-512`, `onnx/model_fp16.onnx`, Revision `962e67969ec6acec9c19fab76acee4f5e22e990c` fest in der URL, 98.484.532 Byte.
+- Läuft in einem eigenen Worker. `onnxruntime-web` (MIT) wird erst dort per dynamischem Import geladen: WebGPU, wenn der Browser einen Adapter liefert, sonst WASM mit einem Thread (GitHub Pages kann keine COOP/COEP-Header setzen). Die WASM-Dateien liefert der Vite-Build unter `/color-string-art/assets/` aus.
+- Download mit Fortschritt, Speicherung im Cache API (`csa-models-v1`, Schlüssel = gepinnte URL), vorher `navigator.storage.persist()`. Unvollständige Downloads werden verworfen.
+- Ausgabe: Sigmoid, skaliert auf die Maskengröße (max. 1.024 px lange Seite, gleiche Proportionen wie das Quellbild).
+- Gemessen im Chrome auf dem M1 Pro: Download plus Erkennung beim ersten Mal ca. 15 s, danach 9–13 s (WebGPU und WASM).
+
+**Aufbereitung (`src/domain/portraitPrep.ts`, Port von `prep-r5.ts` und `decontaminate-r3.ts`)**
+- Arbeitsgröße = Ausschnitt, min. Simulationsauflösung, max. 1.000 px; danach wie bisher `cropToTarget` auf die Simulationsauflösung.
+- Schritte: Kantenfarben entfärben (F = (I − (1 − α)·B)/α mit lokal geschätztem Hintergrund) → maskierte bilaterale Glättung (σ 0,4 % des Ausschnitts, σ-Farbe 0,08) → lokaler Kontrast auf der Luma (große Unschärfemaske σ 4 %, Stärke Wert/100; Detail σ 0,6 %, Stärke Wert/140) → Lichter-Schutz (weiches Abrollen je Kanal, Portrait 0,5, Animal 0,8, Painting 0,5) → Komposit auf Grau → dunkles Konturband aus dem weichgezeichneten Alpha.
+- Voreinstellungen: Portrait = Kontrast 60, Kontur 55 %, Strong; Animal = 45, 45 %, Light; Painting = 40, 40 %, Light; Grau überall 108. Die Galerie-Werte (Kontrast 70, ohne Lichter-Schutz) ließen Hundefell und weißen Bart ausfressen.
+- Große Weichzeichner (σ > 3 px) laufen als fünffacher Boxfilter; der Vergleich mit der Galerie-Fassung bleibt im Test innerhalb von ±2 Stufen.
+- Läuft in einem zweiten Worker. Die teure Glättung wird zwischengespeichert, solange Bild, Maske, Ausschnitt und Glättungsstufe gleich bleiben; Grau, Kontur und Kontrast rechnen dann in ca. 0,3–0,5 s neu (gemessen bei 1.000 px). Der erste Lauf mit Glättung „Strong“ dauert je nach Rechner 1–5 s. Nur die jeweils neueste Anfrage zählt.
+- Pinsel, Farbvorschlag und Berechnung nutzen das aufbereitete Bild (plus die normalen Anpassungen darüber). Solange es noch nicht fertig ist, zeigen diese Schritte „Preparing portrait…“.
+
+**Projektdatei**
+- Neue optionale Felder: `subjectMaskPng` (Graustufen-PNG als Data-URL, am Quellbild ausgerichtet, nicht am Ausschnitt, damit ein neuer Ausschnitt kein neues Modell braucht) und `portraitPrep` (`enabled`, `preset`, `backgroundGray`, `outlineStrength`, `localContrast`, `smoothing`, `markSubjectImportant`). `parseProject` ergänzt fehlende Einstellungen (aus) und prüft Wertebereiche.
+- Sekundärer Fingerabdruck (R16): enthält die Vorbereitung nur, wenn sie aktiv ist (an und Maske vorhanden), dann mit Hash der Maske; `markSubjectImportant` zählt nicht direkt (wirkt über die Pinselmaske). Alte Projekte und ausgeschaltete Vorbereitung behalten ihren Fingerabdruck; jede Änderung an aktiver Vorbereitung oder Maske markiert das Ergebnis als veraltet.
+- Export/Import und IndexedDB speichern beide Felder mit; das Modell selbst liegt nur im Cache API.
+
+**Offen / später**
+- Handy-Unterstützung der Freistellung (vorerst nur Rechner).
+- Optional das schärfere 1.024-Modell (nur WebGPU, 115 MB).
+- Eigener Spiegel des Modells bei Hugging Face, falls das Fremd-Repo verschwindet.

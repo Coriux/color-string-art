@@ -1,13 +1,35 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { CropSquare } from '../domain/imageInput.ts'
+import type { GrayImage } from '../domain/subjectMask.ts'
+import { PortraitPrepCard } from './PortraitPrepCard.tsx'
+import type { CorrectionTool, PortraitPrepCardProps } from './PortraitPrepCard.tsx'
+import { SubjectBrush } from './SubjectBrush.tsx'
 import { adjustmentKeys, adjustmentLimits, applyAdjustments, neutralAdjustments, withAdjustment } from '../domain/imageAdjustments.ts'
 import type { AdjustmentKey, ImageAdjustments } from '../domain/imageAdjustments.ts'
 import { drawTarget } from './targetImage.ts'
+
+export interface SubjectCorrection {
+  mask: GrayImage
+  sourceWidth: number
+  sourceHeight: number
+  crop: CropSquare
+  onMaskChange: (mask: GrayImage) => void
+}
+
+type CorrectionControls = 'correcting' | 'correctionTool' | 'brushRadius' | 'maximumBrushRadius' | 'onCorrectingChange' | 'onCorrectionToolChange' | 'onBrushRadiusChange'
+
+export interface PortraitPanel {
+  card: Omit<PortraitPrepCardProps, CorrectionControls>
+  preparedTarget?: Float32Array
+  correction?: SubjectCorrection
+}
 
 interface AdjustStepProps {
   target: Float32Array
   resolution: number
   adjustments: ImageAdjustments
   onAdjustmentsChange: (adjustments: ImageAdjustments) => void
+  portrait?: PortraitPanel
 }
 
 interface SliderText {
@@ -29,27 +51,49 @@ const disabledHint = 'Switch on to adjust the photo. Brush, Colors and Compute t
 
 const formatValue = (value: number, unit: string): string => `${value > 0 && unit === '' ? '+' : ''}${value}${unit === '' ? '' : ` ${unit}`}`
 
-export function AdjustStep({ target, resolution, adjustments, onAdjustmentsChange }: AdjustStepProps) {
+export function AdjustStep({ target, resolution, adjustments, onAdjustmentsChange, portrait }: AdjustStepProps) {
   const beforeCanvasRef = useRef<HTMLCanvasElement>(null)
   const afterCanvasRef = useRef<HTMLCanvasElement>(null)
+  const [correcting, setCorrecting] = useState(false)
+  const [correctionTool, setCorrectionTool] = useState<CorrectionTool>('add')
+  const [brushRadius, setBrushRadius] = useState(Math.max(2, Math.round(resolution / 25)))
+  const prepEnabled = portrait?.card.settings.enabled === true
+  const afterBase = prepEnabled && portrait?.preparedTarget ? portrait.preparedTarget : target
+  const correction = prepEnabled && portrait?.card.hasMask ? portrait.correction : undefined
+  const isCorrecting = correcting && correction !== undefined
 
   useEffect(() => {
-    drawTarget(beforeCanvasRef.current, target, resolution)
-  }, [target, resolution])
+    if (!isCorrecting) drawTarget(beforeCanvasRef.current, target, resolution)
+  }, [target, resolution, isCorrecting])
 
   useEffect(() => {
     const timer = window.setTimeout(
-      () => drawTarget(afterCanvasRef.current, applyAdjustments(target, adjustments), resolution),
+      () => drawTarget(afterCanvasRef.current, applyAdjustments(afterBase, adjustments), resolution),
       previewDelayMs,
     )
     return () => window.clearTimeout(timer)
-  }, [target, resolution, adjustments])
+  }, [afterBase, resolution, adjustments])
 
   const isOff = !adjustments.enabled
 
   return (
     <section className="split-layout">
       <div className="split-side card">
+        {portrait && (
+          <>
+            <PortraitPrepCard
+              {...portrait.card}
+              correcting={isCorrecting}
+              correctionTool={correctionTool}
+              brushRadius={brushRadius}
+              maximumBrushRadius={Math.max(2, Math.round(resolution / 4))}
+              onCorrectingChange={setCorrecting}
+              onCorrectionToolChange={setCorrectionTool}
+              onBrushRadiusChange={setBrushRadius}
+            />
+            <hr className="adjust-divider" />
+          </>
+        )}
         <label className="switch">
           <input
             type="checkbox"
@@ -107,10 +151,27 @@ export function AdjustStep({ target, resolution, adjustments, onAdjustmentsChang
       </div>
       <div className="split-main">
         <div className="adjust-compare">
-          <figure className="canvas-frame adjust-figure">
-            <canvas ref={beforeCanvasRef} className="work-canvas adjust-canvas" width={resolution} height={resolution} aria-label="Before" />
-            <figcaption className="hint-text">Before</figcaption>
-          </figure>
+          {isCorrecting ? (
+            <figure className="canvas-frame adjust-figure">
+              <SubjectBrush
+                target={target}
+                resolution={resolution}
+                mask={correction.mask}
+                sourceWidth={correction.sourceWidth}
+                sourceHeight={correction.sourceHeight}
+                crop={correction.crop}
+                tool={correctionTool}
+                radius={brushRadius}
+                onMaskChange={correction.onMaskChange}
+              />
+              <figcaption className="hint-text">Subject (dimmed = background)</figcaption>
+            </figure>
+          ) : (
+            <figure className="canvas-frame adjust-figure">
+              <canvas ref={beforeCanvasRef} className="work-canvas adjust-canvas" width={resolution} height={resolution} aria-label="Before" />
+              <figcaption className="hint-text">Before</figcaption>
+            </figure>
+          )}
           <figure className="canvas-frame adjust-figure">
             <canvas ref={afterCanvasRef} className="work-canvas adjust-canvas" width={resolution} height={resolution} aria-label="After" />
             <figcaption className="hint-text">After</figcaption>

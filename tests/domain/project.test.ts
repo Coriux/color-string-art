@@ -5,6 +5,7 @@ import { defaultThreadLibrary } from '../../src/domain/threadLibrary.ts'
 import type { SolveResult } from '../../src/engine/solver.ts'
 import { buildSpinSteps } from '../../src/domain/spinSteps.ts'
 import { neutralAdjustments } from '../../src/domain/imageAdjustments.ts'
+import { defaultPortraitPrep } from '../../src/domain/portraitPrep.ts'
 import { segmentLengthMm } from '../../src/engine/geometry.ts'
 import { meanCoverageOf } from '../../src/engine/layerStack.ts'
 import { truncateResult } from '../../src/domain/threadLength.ts'
@@ -12,8 +13,10 @@ import {
   fullSolveOf,
   hasSecondaryInputChanged,
   hashSequences,
+  isPortraitPrepActive,
   isResultCurrent,
   parseProject,
+  secondaryInputFingerprint,
   serializeProject,
   withNewResult,
   withThreadLength,
@@ -74,6 +77,7 @@ const buildProject = (): Project => ({
   adjustments: { ...neutralAdjustments },
   focusMode: false,
   colorfulPalette: false,
+  portraitPrep: { ...defaultPortraitPrep },
   result: {
     sequences: sequencesA,
     linesPerLayer: [2],
@@ -562,5 +566,64 @@ describe('thread length after computing', () => {
     expect(() => parseProject(JSON.stringify({ ...buildProject(), archivedResults: { abc: archived } }))).toThrow(
       'Invalid project file: archivedResults.result.lineOrder is missing or invalid.',
     )
+  })
+})
+
+describe('portrait prep fields', () => {
+  const maskPng = 'data:image/png;base64,MASK'
+  const activePrep = { ...defaultPortraitPrep, enabled: true }
+  const parseWith = (changes: Record<string, unknown>) => parseProject(JSON.stringify({ ...buildProject(), ...changes }))
+
+  it('defaults a missing portrait prep to switched off and keeps a missing mask missing', () => {
+    const { portraitPrep: _dropped, ...legacy } = buildProject()
+    const parsed = parseProject(JSON.stringify(legacy))
+    expect(parsed.portraitPrep).toEqual(defaultPortraitPrep)
+    expect('subjectMaskPng' in parsed).toBe(false)
+  })
+
+  it('keeps the subject mask and prep settings through export and import', () => {
+    const project = { ...buildProject(), subjectMaskPng: maskPng, portraitPrep: { ...activePrep, preset: 'animal' as const, backgroundGray: 90 } }
+    expect(parseProject(serializeProject(project))).toEqual(project)
+  })
+
+  it('rejects invalid prep settings', () => {
+    expect(() => parseWith({ portraitPrep: { ...activePrep, preset: 'robot' } })).toThrow(/portraitPrep/)
+    expect(() => parseWith({ portraitPrep: { ...activePrep, backgroundGray: 300 } })).toThrow(/portraitPrep/)
+    expect(() => parseWith({ portraitPrep: { ...activePrep, smoothing: 'max' } })).toThrow(/portraitPrep/)
+    expect(() => parseWith({ portraitPrep: { ...activePrep, enabled: 'yes' } })).toThrow(/portraitPrep/)
+    expect(() => parseWith({ portraitPrep: { ...activePrep, outlineStrength: Number.NaN } })).toThrow(/portraitPrep/)
+  })
+
+  it('rejects a subject mask that is not a PNG data URL', () => {
+    expect(() => parseWith({ subjectMaskPng: 42 })).toThrow(/subjectMaskPng/)
+    expect(() => parseWith({ subjectMaskPng: 'https://example.com/mask.png' })).toThrow(/subjectMaskPng/)
+  })
+
+  it('is active only when switched on and a mask exists', () => {
+    expect(isPortraitPrepActive({ ...buildProject(), portraitPrep: activePrep, subjectMaskPng: maskPng })).toBe(true)
+    expect(isPortraitPrepActive({ ...buildProject(), portraitPrep: activePrep })).toBe(false)
+    expect(isPortraitPrepActive({ ...buildProject(), subjectMaskPng: maskPng })).toBe(false)
+  })
+
+  it('leaves the secondary fingerprint of legacy and inactive projects unchanged', () => {
+    const { portraitPrep: _dropped, ...legacy } = buildProject()
+    const reference = secondaryInputFingerprint(legacy)
+    expect(secondaryInputFingerprint(buildProject())).toBe(reference)
+    expect(secondaryInputFingerprint({ ...buildProject(), subjectMaskPng: maskPng })).toBe(reference)
+    expect(secondaryInputFingerprint({ ...buildProject(), portraitPrep: { ...defaultPortraitPrep, backgroundGray: 20 } })).toBe(reference)
+  })
+
+  it('marks the result outdated when the active prep or its mask changes', () => {
+    const solved = withNewResult({ ...buildProject(), portraitPrep: activePrep, subjectMaskPng: maskPng }, buildSolveResult(sequencesB))
+    expect(hasSecondaryInputChanged(solved)).toBe(false)
+    expect(hasSecondaryInputChanged({ ...solved, portraitPrep: { ...activePrep, backgroundGray: 120 } })).toBe(true)
+    expect(hasSecondaryInputChanged({ ...solved, subjectMaskPng: `${maskPng}X` })).toBe(true)
+    expect(hasSecondaryInputChanged({ ...solved, portraitPrep: { ...activePrep, enabled: false } })).toBe(true)
+    expect(hasSecondaryInputChanged({ ...solved, portraitPrep: { ...activePrep, markSubjectImportant: false } })).toBe(false)
+  })
+
+  it('flags a result computed before the prep was switched on', () => {
+    const solved = withNewResult({ ...buildProject(), subjectMaskPng: maskPng }, buildSolveResult(sequencesB))
+    expect(hasSecondaryInputChanged({ ...solved, portraitPrep: activePrep })).toBe(true)
   })
 })

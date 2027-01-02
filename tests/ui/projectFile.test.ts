@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createProject, downloadProject, sanitizeFileName } from '../../src/ui/projectFile.ts'
+import { defaultPortraitPrep } from '../../src/domain/portraitPrep.ts'
 
 afterEach(() => vi.useRealTimers())
 
@@ -46,5 +47,16 @@ describe('createProject', () => {
   it('aims new projects at 2 km of thread', () => {
     const project = createProject('New', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
     expect(project.totalBudgetMeters).toBe(2000)
+  })
+
+  it('starts with portrait prep switched off and without a subject mask', () => {
+    const project = createProject('Cat', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
+    expect(project.portraitPrep).toEqual(defaultPortraitPrep)
+    expect(project.subjectMaskPng).toBeUndefined()
+  })
+
+  it('takes a subject mask from a transparent upload', () => {
+    const project = createProject('Cat', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,', 'data:image/png;base64,MASK')
+    expect(project.subjectMaskPng).toBe('data:image/png;base64,MASK')
   })
 })

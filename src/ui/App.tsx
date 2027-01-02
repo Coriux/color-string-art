@@ -19,6 +19,10 @@ import { StartScreen } from './StartScreen.tsx'
 import { computeTarget, createProject, defaultFrame, downloadProject, fileNameWithoutExtension, loadProjectData } from './projectFile.ts'
 import type { LoadedProjectData } from './projectFile.ts'
 import { encodeWeightsPng } from './weightsPng.ts'
+import { encodeMaskPng } from './maskPng.ts'
+import { usePortraitPrep } from './usePortraitPrep.ts'
+import type { PortraitPrepSettings } from '../domain/portraitPrep.ts'
+import type { GrayImage } from '../domain/subjectMask.ts'
 import './App.css'
 
 type StepId = 'image' | 'adjust' | 'brush' | 'palette' | 'rim' | 'compute' | 'spin'
@@ -28,6 +32,7 @@ const copySuffix = ' (copy)'
 const existingProjectText = (name: string): string =>
   `A project with this ID already exists (${name}). OK = overwrite, Cancel = import as copy.`
 const solvingHint = 'Computation running – cancel it first'
+const preparingText = 'Preparing portrait…'
 
 const steps: { id: StepId; label: string }[] = [
   { id: 'image', label: 'Image' },
@@ -114,16 +119,18 @@ export default function App() {
     const crop = payload.crop
     cropRef.current = crop
     const weights = circleWeights(defaultFrame.simResolution)
+    const subjectMask = payload.subjectMask
     const project = createProject(
       fileNameWithoutExtension(payload.fileName),
       payload.sourceImageDataUrl,
       crop,
       encodeWeightsPng(weights, defaultFrame.simResolution),
+      subjectMask ? encodeMaskPng(subjectMask) : undefined,
     )
     const image = { width: payload.width, height: payload.height, rgba: payload.rgba }
     replaceOpen({
       project,
-      data: { image, weights, target: computeTarget(image, crop, project.frame.simResolution) },
+      data: { image, weights, target: computeTarget(image, crop, project.frame.simResolution), ...(subjectMask ? { subjectMask } : {}) },
     })
     void saveProject(project).then(refreshProjects)
   }
@@ -146,12 +153,36 @@ export default function App() {
     setStep(next)
   }
 
-  const handleWeightsChange = (weights: Float32Array) => {
-    const current = openRef.current
-    if (!current?.data) return
-    const project = { ...current.project, weightsPng: encodeWeightsPng(weights, current.project.frame.simResolution) }
-    replaceOpen({ project, data: { ...current.data, weights } })
-  }
+  const handleWeightsChange = useCallback(
+    (weights: Float32Array) => {
+      const current = openRef.current
+      if (!current?.data) return
+      const project = { ...current.project, weightsPng: encodeWeightsPng(weights, current.project.frame.simResolution) }
+      replaceOpen({ project, data: { ...current.data, weights } })
+    },
+    [replaceOpen],
+  )
+
+  const handlePortraitPrepChange = useCallback((portraitPrep: PortraitPrepSettings) => commitProject({ portraitPrep }, false), [commitProject])
+
+  const handleSubjectMaskChange = useCallback(
+    (subjectMask: GrayImage, subjectMaskPng: string, portraitPrep: PortraitPrepSettings) => {
+      const current = openRef.current
+      if (!current?.data) return
+      const project = { ...current.project, subjectMaskPng, portraitPrep }
+      replaceOpen({ project, data: { ...current.data, subjectMask } })
+      void saveProject(project)
+    },
+    [replaceOpen, saveProject],
+  )
+
+  const portrait = usePortraitPrep({
+    project: open?.project,
+    data: open?.data,
+    onSettingsChange: handlePortraitPrepChange,
+    onMaskChange: handleSubjectMaskChange,
+    onWeightsChange: handleWeightsChange,
+  })
 
   const handleThreadsChange = (threads: Thread[]) => {
     if (!open) return
@@ -199,7 +230,7 @@ export default function App() {
     await refreshProjects()
   }
 
-  const croppedTarget = open?.data?.target
+  const croppedTarget = portrait.isActive ? portrait.preparedTarget : open?.data?.target
   const paintedWeights = open?.data?.weights
   const adjustments = open ? projectAdjustments(open.project) : undefined
   const focusMode = open ? projectFocusMode(open.project) : false
@@ -303,7 +334,13 @@ export default function App() {
           resolution={project.frame.simResolution}
           adjustments={adjustments}
           onAdjustmentsChange={(next) => commitProject({ adjustments: next }, false)}
+          portrait={portrait.panel}
         />
+      )}
+      {hasImage && portrait.isPreparing && needsAdjustedTarget && (
+        <p role="status" className="banner">
+          {preparingText}
+        </p>
       )}
       {hasImage && step === 'brush' && adjustedTarget && (
         <MaskBrush

@@ -3,12 +3,15 @@ import type { FrameConfig } from '../engine/types.ts'
 import { cropToTarget } from '../domain/imageInput.ts'
 import type { CropSquare } from '../domain/imageInput.ts'
 import { neutralAdjustments } from '../domain/imageAdjustments.ts'
+import { defaultPortraitPrep } from '../domain/portraitPrep.ts'
 import { defaultPinNumbering } from '../domain/pinNumbering.ts'
 import { serializeProject } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
 import { decodeImageDataUrl } from './imageDecode.ts'
 import type { DecodedImage } from './imageDecode.ts'
 import { decodeWeightsPng } from './weightsPng.ts'
+import { decodeMaskPng } from './maskPng.ts'
+import type { GrayImage } from '../domain/subjectMask.ts'
 
 export const defaultFrame: FrameConfig = {
   pinCount: 288,
@@ -28,6 +31,7 @@ export const createProject = (
   sourceImageDataUrl: string,
   crop: CropSquare,
   weightsPng: string,
+  subjectMaskPng?: string,
 ): Project => ({
   schemaVersion: 1,
   id: crypto.randomUUID(),
@@ -46,6 +50,8 @@ export const createProject = (
   adjustments: { ...neutralAdjustments },
   focusMode: false,
   colorfulPalette: false,
+  portraitPrep: { ...defaultPortraitPrep },
+  ...(subjectMaskPng === undefined ? {} : { subjectMaskPng }),
   progressBySequencesHash: {},
   archivedResults: {},
 })
@@ -54,6 +60,7 @@ export interface LoadedProjectData {
   image: DecodedImage
   weights: Float32Array
   target: Float32Array
+  subjectMask?: GrayImage
 }
 
 export const computeTarget = (image: DecodedImage, crop: CropSquare, resolution: number): Float32Array =>
@@ -62,7 +69,8 @@ export const computeTarget = (image: DecodedImage, crop: CropSquare, resolution:
 export async function loadProjectData(project: Project): Promise<LoadedProjectData> {
   const image = await decodeImageDataUrl(project.sourceImageDataUrl)
   const weights = await decodeWeightsPng(project.weightsPng, project.frame.simResolution)
-  return { image, weights, target: computeTarget(image, project.crop, project.frame.simResolution) }
+  const subjectMask = project.subjectMaskPng === undefined ? undefined : await decodeMaskPng(project.subjectMaskPng)
+  return { image, weights, target: computeTarget(image, project.crop, project.frame.simResolution), ...(subjectMask ? { subjectMask } : {}) }
 }
 
 const invalidFileNameCharacters = /[\\/:*?"<>|]/g

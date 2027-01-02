@@ -3,6 +3,8 @@ import type { SolveResult } from '../engine/solver.ts'
 import type { PinNumbering } from './pinNumbering.ts'
 import { areAdjustmentsValid, isNeutralAdjustments, neutralAdjustments } from './imageAdjustments.ts'
 import type { ImageAdjustments } from './imageAdjustments.ts'
+import { defaultPortraitPrep, portraitPresetIds, portraitPrepLimits, smoothingLevels } from './portraitPrep.ts'
+import type { PortraitPrepSettings } from './portraitPrep.ts'
 import { meanCoverageOf } from '../engine/layerStack.ts'
 import { truncateResult } from './threadLength.ts'
 import type { FullSolve } from './threadLength.ts'
@@ -55,6 +57,8 @@ export interface Project {
   adjustments?: ImageAdjustments
   focusMode?: boolean
   colorfulPalette?: boolean
+  subjectMaskPng?: string
+  portraitPrep?: PortraitPrepSettings
   result?: ProjectResult
   progressBySequencesHash: Record<string, SpinProgress>
   archivedResults: Record<string, ArchivedResult>
@@ -73,6 +77,8 @@ const fnv1a = (text: string): string => {
   return hash.toString(16).padStart(8, '0')
 }
 
+export const hashText = (text: string): string => fnv1a(text)
+
 export const hashSequences = (sequences: LayerSequence[]): string => fnv1a(JSON.stringify(sequences))
 
 export const resultInputFingerprint = (project: Project): string =>
@@ -90,6 +96,16 @@ export const projectFocusMode = (project: Project): boolean => project.focusMode
 
 export const projectColorfulPalette = (project: Project): boolean => project.colorfulPalette === true
 
+export const projectPortraitPrep = (project: Project): PortraitPrepSettings => project.portraitPrep ?? defaultPortraitPrep
+
+export const isPortraitPrepActive = (project: Project): boolean => projectPortraitPrep(project).enabled && project.subjectMaskPng !== undefined
+
+const portraitPrepFingerprintFields = (project: Project): Record<string, unknown> => {
+  if (!isPortraitPrepActive(project)) return {}
+  const { markSubjectImportant: _markSubjectImportant, ...prep } = projectPortraitPrep(project)
+  return { portraitPrep: prep, subjectMask: fnv1a(project.subjectMaskPng ?? '') }
+}
+
 export const secondaryInputFingerprint = (project: Project): string => {
   const adjustments = projectAdjustments(project)
   return fnv1a(
@@ -101,6 +117,7 @@ export const secondaryInputFingerprint = (project: Project): string => {
       layerBudgetMeters: project.threads.map((_, layer) => project.layerBudgetMeters[layer] ?? null),
       ...(isNeutralAdjustments(adjustments) ? {} : { adjustments }),
       ...(projectFocusMode(project) ? { focusMode: true } : {}),
+      ...portraitPrepFingerprintFields(project),
     }),
   )
 }
@@ -269,6 +286,35 @@ const validateAdjustments = (adjustments: unknown): ImageAdjustments => {
   } as ImageAdjustments
 }
 
+const isWithin = (value: unknown, limits: { min: number; max: number }): boolean => isFiniteNumber(value) && value >= limits.min && value <= limits.max
+
+const validatePortraitPrep = (prep: unknown): PortraitPrepSettings => {
+  if (prep === undefined) return { ...defaultPortraitPrep }
+  requireField(
+    isObject(prep) &&
+      typeof prep.enabled === 'boolean' &&
+      typeof prep.markSubjectImportant === 'boolean' &&
+      portraitPresetIds.includes(prep.preset as PortraitPrepSettings['preset']) &&
+      smoothingLevels.includes(prep.smoothing as PortraitPrepSettings['smoothing']) &&
+      isWithin(prep.backgroundGray, portraitPrepLimits.backgroundGray) &&
+      isWithin(prep.outlineStrength, portraitPrepLimits.outlineStrength) &&
+      isWithin(prep.localContrast, portraitPrepLimits.localContrast),
+    'portraitPrep',
+  )
+  const fields = prep as JsonObject
+  return {
+    enabled: fields.enabled as boolean,
+    preset: fields.preset as PortraitPrepSettings['preset'],
+    backgroundGray: fields.backgroundGray as number,
+    outlineStrength: fields.outlineStrength as number,
+    localContrast: fields.localContrast as number,
+    smoothing: fields.smoothing as PortraitPrepSettings['smoothing'],
+    markSubjectImportant: fields.markSubjectImportant as boolean,
+  }
+}
+
+const isPngDataUrl = (value: unknown): boolean => typeof value === 'string' && value.startsWith('data:image/png')
+
 const validateOptionalSwitch = (value: unknown, field: string): boolean => {
   if (value === undefined) return false
   requireField(typeof value === 'boolean', field)
@@ -312,8 +358,10 @@ export const parseProject = (json: string): Project => {
   const adjustments = validateAdjustments(fields.adjustments)
   const focusMode = validateOptionalSwitch(fields.focusMode, 'focusMode')
   const colorfulPalette = validateOptionalSwitch(fields.colorfulPalette, 'colorfulPalette')
+  const portraitPrep = validatePortraitPrep(fields.portraitPrep)
+  requireField(fields.subjectMaskPng === undefined || isPngDataUrl(fields.subjectMaskPng), 'subjectMaskPng')
   const result = fields.result === undefined || fields.result === null ? undefined : validateResult(fields.result, false, 'result')
-  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, colorfulPalette, progressBySequencesHash, archivedResults }
+  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, colorfulPalette, portraitPrep, progressBySequencesHash, archivedResults }
   if (result === undefined) delete project.result
   else project.result = result
   return project

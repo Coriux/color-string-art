@@ -5,6 +5,7 @@ import App from '../../src/ui/App.tsx'
 import { createProject, loadProjectData } from '../../src/ui/projectFile.ts'
 import { serializeProject } from '../../src/domain/project.ts'
 import type { Project } from '../../src/domain/project.ts'
+import { defaultPortraitPrep } from '../../src/domain/portraitPrep.ts'
 
 const storageMock = vi.hoisted(() => ({
   saveProject: vi.fn(),
@@ -22,6 +23,10 @@ vi.mock('../../src/ui/projectFile.ts', async (importOriginal) => ({
 }))
 
 vi.mock('../../src/ui/MaskBrush.tsx', () => ({ MaskBrush: () => null }))
+
+const prepClientMock = vi.hoisted(() => ({ run: vi.fn(), dispose: vi.fn() }))
+
+vi.mock('../../src/worker/prepClient.ts', () => ({ createPrepClient: () => prepClientMock }))
 
 const buildProject = (): Project => ({
   ...createProject('Fish', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
@@ -55,6 +60,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   Object.values(storageMock).forEach((mock) => mock.mockReset())
+  prepClientMock.run.mockReset()
 })
 
 describe('App import', () => {
@@ -116,5 +122,44 @@ describe('App steps', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rim' })).toBeTruthy())
     const labels = Array.from(document.querySelectorAll('.stepper button')).map((button) => button.textContent?.replace(/^\d+/, ''))
     expect(labels).toEqual(['Image', 'Adjust', 'Brush', 'Colors', 'Rim', 'Compute', 'String'])
+  })
+})
+
+describe('App portrait prep', () => {
+  const preppedProject = (): Project => ({
+    ...buildProject(),
+    subjectMaskPng: 'data:image/png;base64,MASK',
+    portraitPrep: { ...defaultPortraitPrep, enabled: true, markSubjectImportant: false },
+  })
+
+  const openPrepped = async () => {
+    vi.mocked(loadProjectData).mockResolvedValue({
+      image: { width: 1, height: 1, rgba: new Uint8ClampedArray(4) },
+      weights: new Float32Array(1),
+      target: new Float32Array(3),
+      subjectMask: { width: 1, height: 1, values: new Uint8ClampedArray([255]) },
+    })
+    storageMock.loadProject.mockResolvedValueOnce(undefined).mockResolvedValue(preppedProject())
+    await importFile(preppedProject())
+  }
+
+  it('waits for the prepped photo before showing the brush and then uses it', async () => {
+    let finish: (value: { target: Float32Array; coverage: Float32Array }) => void = () => {}
+    prepClientMock.run.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    await openPrepped()
+    await waitFor(() => expect(screen.getByText('Preparing portrait…')).toBeTruthy())
+    await waitFor(() => expect(prepClientMock.run).toHaveBeenCalledTimes(1))
+    const request = prepClientMock.run.mock.calls[0][0]
+    expect(request.settings.enabled).toBe(true)
+    expect(request.crop).toEqual(preppedProject().crop)
+    await act(async () => finish({ target: new Float32Array(3).fill(0.3), coverage: new Float32Array(1) }))
+    await waitFor(() => expect(screen.queryByText('Preparing portrait…')).toBeNull())
+  })
+
+  it('does not start the prep worker for projects without portrait prep', async () => {
+    storageMock.loadProject.mockResolvedValueOnce(undefined).mockResolvedValue(buildProject())
+    await importFile(buildProject())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rim' })).toBeTruthy())
+    expect(prepClientMock.run).not.toHaveBeenCalled()
   })
 })

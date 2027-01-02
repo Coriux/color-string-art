@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent } from 'react'
 import { fitWithin, flattenOnWhite } from '../domain/imageInput.ts'
 import type { CropSquare } from '../domain/imageInput.ts'
+import { alphaMaskOf } from '../domain/subjectMask.ts'
+import type { GrayImage } from '../domain/subjectMask.ts'
 import { SamplePreviewDialog } from './SamplePreviewDialog.tsx'
 import { sampleImages } from './samples.ts'
 import type { SampleImage } from './samples.ts'
@@ -13,6 +15,7 @@ export interface ImageReadyPayload {
   rgba: Uint8ClampedArray
   fileName: string
   crop: CropSquare
+  subjectMask?: GrayImage
 }
 
 interface ImageStepProps {
@@ -88,7 +91,9 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
     context.imageSmoothingQuality = 'high'
     context.drawImage(bitmap, 0, 0, fitted.width, fitted.height)
     bitmap.close()
-    const rgba = flattenOnWhite(context.getImageData(0, 0, fitted.width, fitted.height).data)
+    const decoded = context.getImageData(0, 0, fitted.width, fitted.height).data
+    const subjectMask = alphaMaskOf(decoded, fitted.width, fitted.height)
+    const rgba = flattenOnWhite(decoded)
     context.putImageData(new ImageData(rgba, fitted.width, fitted.height), 0, 0)
     const initialCrop = sampleCrop
       ? clampCrop(
@@ -106,6 +111,7 @@ export function ImageStep({ onImageReady, onCropChange }: ImageStepProps) {
       rgba,
       fileName: file.name,
       crop: initialCrop,
+      ...(subjectMask ? { subjectMask } : {}),
     })
     onCropChange(initialCrop)
   }
