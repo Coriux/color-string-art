@@ -42,4 +42,9 @@ describe('createProject', () => {
     const project = createProject('New', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
     expect(project.metric).toBe('oklab')
   })
+
+  it('aims new projects at 2 km of thread', () => {
+    const project = createProject('New', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
+    expect(project.totalBudgetMeters).toBe(2000)
+  })
 })

@@ -115,7 +115,7 @@ describe('ComputeStep', () => {
     expect(advanced.querySelector('summary')?.textContent).toBe('Advanced')
     const maximum = screen.getByLabelText('Maximum thread length (m)') as HTMLInputElement
     expect(advanced.contains(maximum)).toBe(true)
-    expect(maximum.value).toBe('5000')
+    expect(maximum.value).toBe('2000')
     expect(advanced.contains(screen.getByLabelText('Maximum Red (m, optional)'))).toBe(true)
   })
 
