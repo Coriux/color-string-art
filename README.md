@@ -18,7 +18,7 @@ npm run dev
 
 - One greedy step picks the best line over all colors; each color is one continuous thread.
 - Thread coverage per pixel follows the thread's length through that pixel (`1 − (1 − a)^n` with fractional `n`), so diagonal and axis-aligned threads darken equally. Solver, coverage figure and preview use the same model.
-- New projects use perceptual color matching (OKLab) and aim at 2 km of thread. The run stops at the target, or earlier if no line improves the picture. Physical light mixing (linear RGB) and the thread target stay adjustable under Advanced; the thread can be shortened afterwards without recomputing.
+- New projects use perceptual color matching (OKLab) and aim at 2 km of thread. The run stops at the target, or earlier if no line improves the picture. Physical light mixing (linear RGB) and the thread target stay adjustable under Advanced; the thread can be shortened afterwards without recomputing, and "Add thread" (+250 m, +500 m, +1 km) continues the computation from the current lines instead of starting over.
 - In the OKLab error, color differences count five times (`ΔL² + 5 · (Δa² + Δb²)`), so light, saturated areas get colored thread instead of black. Black and gray palettes on white are unaffected.
 
 ## Classic black & white

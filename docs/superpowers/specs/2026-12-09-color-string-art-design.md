@@ -230,3 +230,16 @@ Ziel: Chris' Algorithmus von 2019 (Yoda-Bild) als eigene Option in der App, exak
 **Goldener Test**
 - `tests/fixtures/classic-synthetic.png` ist ein synthetisches Graustufenbild (500 px, Verlauf, Scheibe mit zwei hellen Punkten, Ring, schräger Balken, Schachbrett unten), erzeugt mit numpy. `classic-synthetic-expected.json` ist die Ausgabe des unveränderten Original-Skripts (Python 3.12, numpy 2.6, OpenCV 5.1) auf diesem Bild: 3.501 Pins. Der Test verlangt Gleichheit Pin für Pin.
 - Das Original-Skript und das Yoda-Bild sind privat und liegen nicht im Repo.
+
+## 14. Faden nachträglich verlängern und Vorschau im Blick (02.01.2027)
+
+**„Add thread“ im Schritt „Compute“**
+- Unter dem Längen-Schieberegler: Auswahl „+250 m“, „+500 m“ (Standard), „+1 km“ und Knopf „Add thread“.
+- Neues Fadenziel = aktuell verwendete Fadenlänge (gerundet) plus Auswahl; es wird als „Thread target“ gespeichert, das Feld unter „Advanced“ zeigt den neuen Wert, das Maximum des Schiebereglers wächst mit.
+- Der Solver setzt vom aktuellen Ergebnis aus fort: die vorhandenen Linien werden in `lineOrder`-Reihenfolge nachgespielt (Farb-Solver: LayerStack, Vorgänger-Pin, Meter; Klassik: Rest-Dunkel und gesperrte letzte 20 Pins), danach geht es greedy weiter bis zum neuen Ziel. Beim Farb-Solver bleibt der „kein Gewinn“-Stopp. Ein gekürztes Ergebnis wird ab der gekürzten Länge verlängert.
+- Bei einem Lauf, der am Fadenziel endete, ist die Fortsetzung Pin für Pin identisch mit einem frischen längeren Lauf (Test: 1 km + 0,5 km gegen frische 1,5 km auf einem synthetischen Ziel, Farb-Solver und Klassik). Grund: Beide Solver sind deterministisch, das Nachspielen stellt den Zustand exakt her, und der beim Budget-Stopp verworfene Kandidat ist genau der erste der Fortsetzung.
+- Wurde schon gespannt, fragt die App wie beim Neuberechnen; das alte Ergebnis wird mit Fortschritt archiviert.
+- Nicht verfügbar für alte Ergebnisse ohne vollständige Folge (Hinweis „Recompute once …“) und gesperrt, wenn sich seit der Berechnung Eingaben geändert haben („Recompute first – the inputs changed since this result.“).
+
+**Vorschau bleibt sichtbar**
+- In „Adjust“ und „Brush“ bleibt die Bildspalte ab 801 px Fensterbreite beim Scrollen der Einstellungen oben stehen (`position: sticky`), damit man beim Bedienen der unteren Regler das Vorher/Nachher-Bild sieht. Auf schmalen Bildschirmen bleibt alles untereinander.
