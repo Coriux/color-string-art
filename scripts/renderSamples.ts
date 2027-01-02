@@ -1,10 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { circleWeights, cropToTarget, fitWithin, flattenOnWhite } from '../src/domain/imageInput.ts'
-import { neutralAdjustments } from '../src/domain/imageAdjustments.ts'
+import { adjustmentLimits, neutralAdjustments } from '../src/domain/imageAdjustments.ts'
 import { solverTarget, solverWeights } from '../src/domain/solverInput.ts'
 import { defaultThreadLibrary } from '../src/domain/threadLibrary.ts'
 import { hexToLinearRgb } from '../src/engine/color.ts'
+import { defaultChromaWeight, vividChromaWeight } from '../src/engine/layerStack.ts'
 import { sortLightToDark, suggestPalette } from '../src/engine/palette.ts'
 import { renderPreview } from '../src/engine/preview.ts'
 import { solve } from '../src/engine/solver.ts'
@@ -19,6 +20,7 @@ import { writePixelsAsPng } from './previewImage.ts'
 const maxImageSide = 2048
 const previewResolution = 600
 const colorCount = 4
+const vividSaturation = adjustmentLimits.saturation.max
 const outputDirectory = 'public/samples/previews'
 
 interface PaletteRun {
@@ -44,11 +46,11 @@ function runPalette(
   target: Float32Array,
   weights: Float32Array,
   background: Rgb,
-  colorful: boolean,
+  vivid: boolean,
 ): PaletteRun {
   const resolution = defaultFrame.simResolution
   const threads = sortLightToDark(
-    suggestPalette(target, weights, resolution, defaultThreadLibrary, background, colorCount, [], [], { colorful }),
+    suggestPalette(target, weights, resolution, defaultThreadLibrary, background, colorCount, [], [], { vivid, saturation: vivid ? vividSaturation : 0 }),
   )
   const layerColors = threads.map((thread) => hexToLinearRgb(thread.hex))
   const startedAt = performance.now()
@@ -59,6 +61,7 @@ function runPalette(
     target,
     weights,
     metric: defaultErrorMetric,
+    chromaWeight: vivid ? vividChromaWeight : defaultChromaWeight,
     totalBudgetMeters: defaultTotalBudgetMeters,
   })
   const runtimeSeconds = Math.round((performance.now() - startedAt) / 100) / 10
@@ -78,9 +81,9 @@ async function renderSample(sample: SampleImage): Promise<void> {
   const image = await decodeSample(sample.file)
   const crop = { left: sample.crop.left * image.scale, top: sample.crop.top * image.scale, size: sample.crop.size * image.scale }
   const resolution = defaultFrame.simResolution
-  const target = solverTarget(cropToTarget(image.rgba, image.width, image.height, crop, resolution), {
-    adjustments: neutralAdjustments,
-  })
+  const croppedTarget = cropToTarget(image.rgba, image.width, image.height, crop, resolution)
+  const target = solverTarget(croppedTarget, { adjustments: neutralAdjustments })
+  const vividTarget = solverTarget(croppedTarget, { adjustments: { ...neutralAdjustments, enabled: true, saturation: vividSaturation } })
   const weights = solverWeights(circleWeights(resolution), { focusMode: false })
   const background = hexToLinearRgb('#FFFFFF')
 
@@ -104,8 +107,8 @@ async function renderSample(sample: SampleImage): Promise<void> {
   await writeFile(`${outputDirectory}/${sample.id}.json`, `${JSON.stringify(stats, null, 2)}\n`)
   console.log(summaryLine(sample.id, normal))
 
-  const colorful = runPalette(target, weights, background, true)
-  console.log(summaryLine(`${sample.id} (colorful, not saved)`, colorful))
+  const vivid = runPalette(vividTarget, weights, background, true)
+  console.log(summaryLine(`${sample.id} (vivid, not saved)`, vivid))
 }
 
 async function main(): Promise<void> {

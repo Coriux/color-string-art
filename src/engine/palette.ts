@@ -1,4 +1,5 @@
 import { hexToLinearRgb, linearRgbToOklab, linearRgbToOklabInto, relativeLuminance } from './color.ts'
+import { vividChromaWeight } from './layerStack.ts'
 import type { Rgb, Thread } from './types.ts'
 
 const PALETTE_RESOLUTION = 64
@@ -6,10 +7,10 @@ const MIX_STEPS = 11
 const CHROMATIC_MINIMUM_CHROMA = 0.08
 const DARK_NEUTRAL_MAXIMUM_LIGHTNESS = 0.5
 const DARK_NEUTRAL_MAXIMUM_CHROMA = 0.03
-const SIMILAR_HUE_DEGREES = 35
-const SIMILAR_HUE_GAIN_FACTOR = 0.5
-const REQUIRED_CHROMATIC_THREADS = 2
-const SINGLE_DARK_NEUTRAL_MAXIMUM_COUNT = 4
+const SIMILAR_HUE_DEGREES = 30
+const DARK_THREAD_MAXIMUM_LIGHTNESS = 0.43
+const FITTING_HUE_DEGREES = 30
+const FITTING_HUE_MINIMUM_SHARE = 0.05
 const COLORED_PIXEL_MINIMUM_CHROMA = 0.04
 const NEUTRAL_IMAGE_MAXIMUM_COLORED_SHARE = 0.03
 const NEUTRAL_THREAD_MAXIMUM_CHROMA = 0.03
@@ -17,10 +18,12 @@ const WARM_NEUTRAL_MINIMUM_HUE_DEGREES = 30
 const WARM_NEUTRAL_MAXIMUM_HUE_DEGREES = 110
 
 export interface PaletteOptions {
-  colorful?: boolean
+  vivid?: boolean
+  saturation?: number
 }
 
 interface ThreadCharacter {
+  lightness: number
   isChromatic: boolean
   isDarkNeutral: boolean
   suitsNeutralImage: boolean
@@ -35,6 +38,7 @@ function threadCharacter(thread: Thread): ThreadCharacter {
   const isWarmNeutral =
     !isChromatic && hueDegrees >= WARM_NEUTRAL_MINIMUM_HUE_DEGREES && hueDegrees <= WARM_NEUTRAL_MAXIMUM_HUE_DEGREES
   return {
+    lightness,
     isChromatic,
     isDarkNeutral: chroma < DARK_NEUTRAL_MAXIMUM_CHROMA && lightness < DARK_NEUTRAL_MAXIMUM_LIGHTNESS,
     suitsNeutralImage: chroma < NEUTRAL_THREAD_MAXIMUM_CHROMA || isWarmNeutral,
@@ -42,14 +46,14 @@ function threadCharacter(thread: Thread): ThreadCharacter {
   }
 }
 
-function isNeutralImage(downscaled: DownscaledTarget): boolean {
+function isNeutralImage(downscaled: DownscaledTarget, coloredPixelMinimumChroma: number): boolean {
   let totalWeight = 0
   let coloredWeight = 0
   for (let index = 0; index < downscaled.pixelCount; index++) {
     const weight = downscaled.weights[index]
     const chroma = Math.hypot(downscaled.lab[index * 3 + 1], downscaled.lab[index * 3 + 2])
     totalWeight += weight
-    if (chroma >= COLORED_PIXEL_MINIMUM_CHROMA) coloredWeight += weight
+    if (chroma >= coloredPixelMinimumChroma) coloredWeight += weight
   }
   return totalWeight === 0 || coloredWeight / totalWeight < NEUTRAL_IMAGE_MAXIMUM_COLORED_SHARE
 }
@@ -147,6 +151,143 @@ function pixelErrors(
   return errors
 }
 
+const saturationFactor = (saturation = 0): number => 1 + Math.max(0, saturation) / 100
+
+function fittingHueChecker(downscaled: DownscaledTarget, coloredPixelMinimumChroma: number): (hueDegrees: number) => boolean {
+  const colorAmountByDegree = new Float64Array(360)
+  let totalColorAmount = 0
+  for (let index = 0; index < downscaled.pixelCount; index++) {
+    const green = downscaled.lab[index * 3 + 1]
+    const blue = downscaled.lab[index * 3 + 2]
+    const chroma = Math.hypot(green, blue)
+    if (chroma < coloredPixelMinimumChroma) continue
+    const colorAmount = downscaled.weights[index] * chroma
+    const degree = Math.floor((Math.atan2(blue, green) * 180) / Math.PI + 360) % 360
+    colorAmountByDegree[degree] += colorAmount
+    totalColorAmount += colorAmount
+  }
+  return (hueDegrees) => {
+    let fittingAmount = 0
+    colorAmountByDegree.forEach((colorAmount, degree) => {
+      if (hueDifferenceDegrees(degree + 0.5, hueDegrees) <= FITTING_HUE_DEGREES) fittingAmount += colorAmount
+    })
+    return fittingAmount >= totalColorAmount * FITTING_HUE_MINIMUM_SHARE
+  }
+}
+
+function errorsWithDarkThread(
+  downscaled: DownscaledTarget,
+  background: Rgb,
+  thread: Thread | undefined,
+  darkThread: Thread | undefined,
+): Float64Array {
+  const threadColor = thread === undefined ? background : hexToLinearRgb(thread.hex)
+  const darkColor = darkThread === undefined ? background : hexToLinearRgb(darkThread.hex)
+  const threadSteps = thread === undefined ? 1 : MIX_STEPS
+  const darkSteps = darkThread === undefined ? 1 : MIX_STEPS
+  const mixes: Float64Array[] = []
+  for (let threadStep = 0; threadStep < threadSteps; threadStep++) {
+    const threadCoverage = threadStep / (MIX_STEPS - 1)
+    for (let darkStep = 0; darkStep < darkSteps; darkStep++) {
+      const darkCoverage = darkStep / (MIX_STEPS - 1)
+      const channel = (index: number) =>
+        (background[index] * (1 - threadCoverage) + threadColor[index] * threadCoverage) * (1 - darkCoverage) + darkColor[index] * darkCoverage
+      const mix = new Float64Array(3)
+      linearRgbToOklabInto(mix, channel(0), channel(1), channel(2))
+      mixes.push(mix)
+    }
+  }
+  const errors = new Float64Array(downscaled.pixelCount)
+  for (let index = 0; index < downscaled.pixelCount; index++) {
+    const base = index * 3
+    let best = Infinity
+    for (const mix of mixes) {
+      const lightness = downscaled.lab[base] - mix[0]
+      const green = downscaled.lab[base + 1] - mix[1]
+      const blue = downscaled.lab[base + 2] - mix[2]
+      best = Math.min(best, lightness * lightness + vividChromaWeight * (green * green + blue * blue))
+    }
+    errors[index] = best
+  }
+  return errors
+}
+
+function suggestVividPalette(
+  downscaled: DownscaledTarget,
+  coloredPixelMinimumChroma: number,
+  library: Thread[],
+  background: Rgb,
+  count: number,
+  locked: string[],
+  excluded: string[],
+): Thread[] {
+  const selected = library.filter((thread) => locked.includes(thread.id))
+  if (selected.length >= count) return sortLightToDark(selected)
+
+  const isFittingHue = fittingHueChecker(downscaled, coloredPixelMinimumChroma)
+  const describe = (thread: Thread) => {
+    const character = threadCharacter(thread)
+    return {
+      thread,
+      ...character,
+      isDark: character.lightness < DARK_THREAD_MAXIMUM_LIGHTNESS,
+      fits: character.isChromatic && isFittingHue(character.hueDegrees),
+    }
+  }
+  type Candidate = ReturnType<typeof describe>
+  let candidates = library.filter((thread) => !locked.includes(thread.id) && !excluded.includes(thread.id)).map(describe)
+  const chosen = selected.map(describe)
+  const choose = (candidate: Candidate) => {
+    chosen.push(candidate)
+    candidates = candidates.filter((entry) => entry !== candidate)
+  }
+
+  if (!chosen.some((entry) => entry.isDark)) {
+    const darkestFirst = candidates.toSorted((left, right) => left.lightness - right.lightness)
+    const darkCandidate =
+      darkestFirst.find((entry) => entry.isDarkNeutral && entry.isDark) ?? darkestFirst.find((entry) => entry.isDark && entry.fits)
+    if (darkCandidate !== undefined) choose(darkCandidate)
+  }
+  const darkThread = chosen.find((entry) => entry.isDark)?.thread
+
+  const current = errorsWithDarkThread(downscaled, background, undefined, darkThread)
+  const errorsById = new Map<string, Float64Array>()
+  const errorsOf = (thread: Thread): Float64Array => {
+    const known = errorsById.get(thread.id)
+    if (known !== undefined) return known
+    const errors = errorsWithDarkThread(downscaled, background, thread, darkThread)
+    errorsById.set(thread.id, errors)
+    return errors
+  }
+  const applyThread = (thread: Thread) => errorsOf(thread).forEach((error, index) => (current[index] = Math.min(current[index], error)))
+  chosen.filter((entry) => entry.thread !== darkThread).forEach((entry) => applyThread(entry.thread))
+
+  const gainOf = ({ thread }: Candidate): number =>
+    errorsOf(thread).reduce((gain, error, index) => gain + downscaled.weights[index] * Math.max(0, current[index] - error), 0)
+  const hasDistinctHue = (candidate: Candidate): boolean =>
+    chosen.every((entry) => !entry.isChromatic || hueDifferenceDegrees(entry.hueDegrees, candidate.hueDegrees) > SIMILAR_HUE_DEGREES)
+  const isClearFittingColor = (candidate: Candidate): boolean => candidate.fits && !candidate.isDark
+  const preferences: ((candidate: Candidate) => boolean)[] = [
+    (candidate) => isClearFittingColor(candidate) && hasDistinctHue(candidate),
+    isClearFittingColor,
+    (candidate) => candidate.fits,
+    (candidate) => candidate.suitsNeutralImage && !candidate.isDark,
+    () => true,
+  ]
+  const backgroundLab = linearRgbToOklab(background)
+  const backgroundDistance = ({ thread }: Candidate) => labDistance(linearRgbToOklab(hexToLinearRgb(thread.hex)), 0, backgroundLab)
+
+  while (chosen.length < count && candidates.length > 0) {
+    const pool = preferences.map((isPreferred) => candidates.filter(isPreferred)).find((entries) => entries.length > 0) ?? candidates
+    const [best] = pool
+      .map((candidate) => ({ candidate, gain: gainOf(candidate), distance: backgroundDistance(candidate) }))
+      .toSorted((left, right) => right.gain - left.gain || right.distance - left.distance)
+    choose(best.candidate)
+    applyThread(best.candidate.thread)
+  }
+  return sortLightToDark(chosen.map((entry) => entry.thread))
+}
+
 export function suggestPalette(
   target: Float32Array,
   weights: Float32Array,
@@ -159,8 +300,12 @@ export function suggestPalette(
   options: PaletteOptions = {},
 ): Thread[] {
   const downscaled = downscale(target, weights, resolution)
-  const neutralImage = isNeutralImage(downscaled)
-  const isColorful = options.colorful === true && !neutralImage
+  const isVivid = options.vivid === true
+  const coloredPixelMinimumChroma = COLORED_PIXEL_MINIMUM_CHROMA * (isVivid ? saturationFactor(options.saturation) : 1)
+  const neutralImage = isNeutralImage(downscaled, coloredPixelMinimumChroma)
+  if (isVivid && !neutralImage) {
+    return suggestVividPalette(downscaled, coloredPixelMinimumChroma, library, background, count, locked, excluded)
+  }
   const backgroundLab = linearRgbToOklab(background)
   const current = new Float64Array(downscaled.pixelCount)
   for (let index = 0; index < downscaled.pixelCount; index++) {
@@ -192,37 +337,7 @@ export function suggestPalette(
   const backgroundDistance = (thread: Thread) =>
     labDistance(linearRgbToOklab(hexToLinearRgb(thread.hex)), 0, backgroundLab)
 
-  const characterById = new Map<string, ThreadCharacter>()
-  const characterOf = (thread: Thread) => {
-    let character = characterById.get(thread.id)
-    if (!character) {
-      character = threadCharacter(thread)
-      characterById.set(thread.id, character)
-    }
-    return character
-  }
-  const requiredChromatic = Math.min(REQUIRED_CHROMATIC_THREADS, count - 1)
-  const allowsSingleDarkNeutralOnly = count <= SINGLE_DARK_NEUTRAL_MAXIMUM_COUNT
-  const isEligible = (thread: Thread): boolean => {
-    const character = characterOf(thread)
-    if (neutralImage) return character.suitsNeutralImage
-    if (!isColorful) return true
-    const chosenChromatic = selected.filter((entry) => characterOf(entry).isChromatic).length
-    const mustBeChromatic = requiredChromatic - chosenChromatic >= count - selected.length
-    if (mustBeChromatic && !character.isChromatic) return false
-    const hasDarkNeutral = selected.some((entry) => characterOf(entry).isDarkNeutral)
-    return !(allowsSingleDarkNeutralOnly && character.isDarkNeutral && hasDarkNeutral)
-  }
-  const gainFactor = (thread: Thread): number => {
-    if (!isColorful) return 1
-    const character = characterOf(thread)
-    if (!character.isChromatic) return 1
-    const hasSimilarHue = selected.some((entry) => {
-      const chosen = characterOf(entry)
-      return chosen.isChromatic && hueDifferenceDegrees(chosen.hueDegrees, character.hueDegrees) <= SIMILAR_HUE_DEGREES
-    })
-    return hasSimilarHue ? SIMILAR_HUE_GAIN_FACTOR : 1
-  }
+  const isEligible = (thread: Thread): boolean => !neutralImage || threadCharacter(thread).suitsNeutralImage
 
   while (selected.length < count && candidates.length > 0) {
     const eligibleIndices = candidates.flatMap((thread, candidateIndex) => (isEligible(thread) ? [candidateIndex] : []))
@@ -237,7 +352,6 @@ export function suggestPalette(
       for (let index = 0; index < current.length; index++) {
         gain += downscaled.weights[index] * Math.max(0, current[index] - errors[index])
       }
-      gain *= gainFactor(thread)
       const distance = backgroundDistance(thread)
       const clearlyBetter = gain > bestGain + 1e-9
       const tied = Math.abs(gain - bestGain) <= 1e-9

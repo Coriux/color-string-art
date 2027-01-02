@@ -11,24 +11,26 @@ interface PaletteStepProps {
   resolution: number
   background: string
   threads: Thread[]
-  colorfulPalette: boolean
+  vividColors: boolean
+  saturation: number
   engine: SolverEngine
   onEngineChange: (engine: SolverEngine) => void
   onBackgroundChange: (hex: string) => void
   onThreadsChange: (threads: Thread[]) => void
-  onColorfulPaletteChange: (colorfulPalette: boolean) => void
+  onVividColorsChange: (vividColors: boolean) => void
 }
 
 const minimumCount = 3
 const maximumCount = 6
 const defaultCount = 4
-const colorfulSwitchLabel = 'Colorful suggestion (favor distinct hues)'
+const vividSwitchLabel = 'Vivid colors'
 const engineOptions: { engine: SolverEngine; label: string }[] = [
   { engine: 'layered', label: 'Color (layered)' },
   { engine: 'classic', label: 'Classic black & white' },
 ]
 const classicHint = 'Your 2019 algorithm: one black thread on a white board.'
-const colorfulSwitchHint = 'Picks at least two clearly colored threads with different hues and only one dark gray or black.'
+const vividSwitchHint =
+  'Suggests clearly colored threads that occur in the picture plus one dark thread, and weighs color more strongly when computing. Switching on also sets Saturation in the Adjust step to +100 if it is at 0; switching off puts it back to 0. Press Suggest afterwards to update the colors.'
 
 export function PaletteStep({
   target,
@@ -36,12 +38,13 @@ export function PaletteStep({
   resolution,
   background,
   threads,
-  colorfulPalette,
+  vividColors,
+  saturation,
   engine,
   onEngineChange,
   onBackgroundChange,
   onThreadsChange,
-  onColorfulPaletteChange,
+  onVividColorsChange,
 }: PaletteStepProps) {
   const [library, setLibrary] = useState<Thread[]>([])
   const [count, setCount] = useState(defaultCount)
@@ -72,7 +75,7 @@ export function PaletteStep({
       count,
       lockedIds,
       excludedIds,
-      { colorful: colorfulPalette },
+      { vivid: vividColors, saturation },
     )
     onThreadsChange(sortLightToDark(suggestion))
   }
@@ -177,12 +180,12 @@ export function PaletteStep({
           <input
             type="checkbox"
             role="switch"
-            checked={colorfulPalette}
-            onChange={(event) => onColorfulPaletteChange(event.target.checked)}
+            checked={vividColors}
+            onChange={(event) => onVividColorsChange(event.target.checked)}
           />
-          <span>{colorfulSwitchLabel}</span>
+          <span>{vividSwitchLabel}</span>
         </label>
-        <p className="hint-text">{colorfulSwitchHint}</p>
+        <p className="hint-text">{vividSwitchHint}</p>
       </div>
 
       <div className="card stack">

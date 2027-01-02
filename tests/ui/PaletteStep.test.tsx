@@ -14,9 +14,9 @@ vi.mock('../../src/engine/palette.ts', async (importOriginal) => {
 })
 
 const resolution = 8
-const switchName = 'Colorful suggestion (favor distinct hues)'
+const switchName = 'Vivid colors'
 
-const renderStep = (colorfulPalette: boolean, onColorfulPaletteChange = vi.fn()) => {
+const renderStep = (vividColors: boolean, onVividColorsChange = vi.fn()) => {
   render(
     <PaletteStep
       target={new Float32Array(resolution * resolution * 3).fill(0.3)}
@@ -24,15 +24,16 @@ const renderStep = (colorfulPalette: boolean, onColorfulPaletteChange = vi.fn())
       resolution={resolution}
       background="#FFFFFF"
       threads={[]}
-      colorfulPalette={colorfulPalette}
+      vividColors={vividColors}
+      saturation={100}
       engine="layered"
       onEngineChange={vi.fn()}
       onBackgroundChange={vi.fn()}
       onThreadsChange={vi.fn()}
-      onColorfulPaletteChange={onColorfulPaletteChange}
+      onVividColorsChange={onVividColorsChange}
     />,
   )
-  return onColorfulPaletteChange
+  return onVividColorsChange
 }
 
 beforeEach(() => {
@@ -44,10 +45,15 @@ afterEach(() => {
   vi.mocked(suggestPalette).mockClear()
 })
 
-describe('PaletteStep colorful suggestion', () => {
+describe('PaletteStep vivid colors', () => {
   it('shows the switch with the stored state', () => {
     renderStep(true)
     expect((screen.getByRole('switch', { name: switchName }) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('says what the switch changes, including the saturation in the Adjust step', () => {
+    renderStep(false)
+    expect(screen.getByText(/one dark thread.*weighs color more strongly.*Saturation in the Adjust step to \+100.*back to 0/)).toBeTruthy()
   })
 
   it('reports switch changes', () => {
@@ -56,12 +62,12 @@ describe('PaletteStep colorful suggestion', () => {
     expect(onChange).toHaveBeenCalledWith(true)
   })
 
-  it.each([true, false])('passes colorful = %s to the suggestion', async (colorfulPalette) => {
-    renderStep(colorfulPalette)
+  it.each([true, false])('passes vivid = %s and the saturation to the suggestion', async (vividColors) => {
+    renderStep(vividColors)
     const suggestButton = screen.getByRole('button', { name: 'Suggest' }) as HTMLButtonElement
     await waitFor(() => expect(suggestButton.disabled).toBe(false))
     fireEvent.click(suggestButton)
-    expect(vi.mocked(suggestPalette).mock.calls[0][8]).toEqual({ colorful: colorfulPalette })
+    expect(vi.mocked(suggestPalette).mock.calls[0][8]).toEqual({ vivid: vividColors, saturation: 100 })
   })
 })
 
@@ -73,12 +79,13 @@ const renderWithEngine = (engine: 'layered' | 'classic', onEngineChange = vi.fn(
       resolution={resolution}
       background="#FFFFFF"
       threads={engine === 'classic' ? [{ id: 'schwarz', name: 'Black', hex: '#151515' }] : []}
-      colorfulPalette={false}
+      vividColors={false}
+      saturation={0}
       engine={engine}
       onEngineChange={onEngineChange}
       onBackgroundChange={vi.fn()}
       onThreadsChange={vi.fn()}
-      onColorfulPaletteChange={vi.fn()}
+      onVividColorsChange={vi.fn()}
     />,
   )
   return onEngineChange

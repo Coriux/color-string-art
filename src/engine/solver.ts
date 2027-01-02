@@ -10,6 +10,7 @@ export interface SolveInput {
   target: Float32Array
   weights: Float32Array
   metric: ErrorMetric
+  chromaWeight?: number
   totalBudgetMeters?: number
   layerBudgetMeters?: (number | undefined)[]
   resumeFrom?: ResumeLines
@@ -62,6 +63,7 @@ export function solve(
     input.target,
     input.weights,
     input.metric,
+    input.chromaWeight,
   )
   const raster = new Int32Array(2 * resolution)
   const centers = Array.from({ length: frame.pinCount }, (_, pin) =>

@@ -72,7 +72,7 @@ const metricTexts = {
   linearRgb: 'Physical light mixing blends thread colors the way light mixes when you look at the finished piece from a distance; results tend to look foggier.',
 }
 
-const staleSecondaryInputsText = 'Crop, adjustments, mask, focus mode, metric or budgets changed since this result was computed – recompute to apply.'
+const staleSecondaryInputsText = 'Crop, adjustments, vivid colors, mask, focus mode, metric or budgets changed since this result was computed – recompute to apply.'
 
 const percent = (share: number) => `${(share * 100).toFixed(1)}%`
 

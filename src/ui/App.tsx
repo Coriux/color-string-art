@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { circleWeights } from '../domain/imageInput.ts'
 import type { CropSquare } from '../domain/imageInput.ts'
-import { isResultCurrent, parseProject, projectAdjustments, projectColorfulPalette, projectEngine, projectFocusMode, withEngine } from '../domain/project.ts'
+import { isResultCurrent, parseProject, projectAdjustments, projectEngine, projectFocusMode, projectVividColors, withEngine, withVividColors } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
 import { solverTarget, solverWeights } from '../domain/solverInput.ts'
 import type { SolverEngine, Thread } from '../engine/types.ts'
@@ -200,6 +200,12 @@ export default function App() {
     replaceOpen({ ...current, project: withEngine(current.project, engine) })
   }
 
+  const handleVividColorsChange = (vividColors: boolean) => {
+    const current = openRef.current
+    if (!current) return
+    replaceOpen({ ...current, project: withVividColors(current.project, vividColors) })
+  }
+
   const handleOpenProject = async (id: string) => {
     setMessage(null)
     try {
@@ -365,12 +371,13 @@ export default function App() {
           resolution={project.frame.simResolution}
           background={project.background}
           threads={project.threads}
-          colorfulPalette={projectColorfulPalette(project)}
+          vividColors={projectVividColors(project)}
+          saturation={adjustments?.enabled ? adjustments.saturation : 0}
           engine={projectEngine(project)}
           onEngineChange={handleEngineChange}
           onBackgroundChange={(background) => commitProject({ background }, false)}
           onThreadsChange={handleThreadsChange}
-          onColorfulPaletteChange={(colorfulPalette) => commitProject({ colorfulPalette }, false)}
+          onVividColorsChange={handleVividColorsChange}
         />
       )}
       {hasImage && step === 'rim' && (
