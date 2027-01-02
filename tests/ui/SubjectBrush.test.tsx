@@ -51,3 +51,39 @@ describe('SubjectBrush', () => {
     expect(sampleMask(changed, 200, 100, 105, 5)).toBe(1)
   })
 })
+
+describe('SubjectBrush strokes', () => {
+  const buildBrush = (mask: GrayImage, onMaskChange: (mask: GrayImage, stroke: GrayImage) => void) => (
+    <SubjectBrush
+      target={new Float32Array(resolution * resolution * 3)}
+      resolution={resolution}
+      mask={mask}
+      sourceWidth={200}
+      sourceHeight={100}
+      crop={crop}
+      tool="add"
+      radius={2}
+      onMaskChange={onMaskChange}
+    />
+  )
+
+  it('reports the painted area even where the mask did not change', () => {
+    const mask: GrayImage = { width: 100, height: 50, values: new Uint8ClampedArray(100 * 50).fill(255) }
+    const stroke = paintCenter(mask, 'add').mock.calls[0][1] as GrayImage
+    expect(sampleMask(stroke, 200, 100, 150, 50)).toBe(1)
+    expect(sampleMask(stroke, 200, 100, 105, 5)).toBe(0)
+  })
+
+  it('keeps a running stroke when a new mask arrives', () => {
+    const empty = (): GrayImage => ({ width: 100, height: 50, values: new Uint8ClampedArray(100 * 50) })
+    const onMaskChange = vi.fn()
+    const { rerender } = render(buildBrush(empty(), onMaskChange))
+    const canvas = document.querySelector('canvas') as HTMLCanvasElement
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) })
+    canvas.setPointerCapture = () => {}
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 50, clientY: 50, pointerId: 1 })
+    rerender(buildBrush(empty(), onMaskChange))
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    expect(sampleMask(onMaskChange.mock.calls[0][0] as GrayImage, 200, 100, 150, 50)).toBe(1)
+  })
+})

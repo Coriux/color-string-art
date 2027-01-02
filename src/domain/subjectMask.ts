@@ -193,3 +193,18 @@ export function subjectShare(mask: GrayImage): number {
   for (const value of mask.values) sum += value
   return sum / (mask.values.length * 255)
 }
+
+const paintedLimit = 128
+
+const fittedTo = (image: GrayImage, size: GrayImage): GrayImage =>
+  image.width === size.width && image.height === size.height ? image : resizeGray(image, size.width, size.height)
+
+export function withCorrections(detected: GrayImage, corrected: GrayImage, stroke: GrayImage | null): GrayImage {
+  if (stroke === null) return detected
+  const correctedValues = fittedTo(corrected, detected).values
+  const strokeValues = fittedTo(stroke, detected).values
+  return { ...detected, values: detected.values.map((value, index) => (strokeValues[index] >= paintedLimit ? correctedValues[index] : value)) }
+}
+
+export const mergeStrokes = (earlier: GrayImage | null, stroke: GrayImage): GrayImage =>
+  earlier === null ? stroke : withCorrections(fittedTo(earlier, stroke), stroke, stroke)

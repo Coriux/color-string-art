@@ -10,6 +10,7 @@ import {
   sampleMask,
   subjectCoverage,
   subjectShare,
+  withCorrections,
 } from '../../src/domain/subjectMask.ts'
 import type { GrayImage } from '../../src/domain/subjectMask.ts'
 
@@ -157,5 +158,24 @@ describe('paintSubjectMask', () => {
 describe('subjectShare', () => {
   it('returns the mean subject coverage', () => {
     expect(subjectShare(halfMask(10, 10))).toBeCloseTo(0.5)
+  })
+})
+
+describe('withCorrections', () => {
+  const mask = (values: number[], width = values.length): GrayImage => ({ width, height: values.length / width, values: Uint8ClampedArray.from(values) })
+
+  it('puts the painted pixels of the current mask over a newly detected one', () => {
+    const merged = withCorrections(mask([10, 20, 30, 40]), mask([255, 0, 255, 0]), mask([255, 255, 0, 0]))
+    expect(Array.from(merged.values)).toEqual([255, 0, 30, 40])
+  })
+
+  it('returns the detected mask when nothing was painted', () => {
+    const detected = mask([10, 20])
+    expect(withCorrections(detected, mask([255, 0]), null)).toBe(detected)
+  })
+
+  it('fits corrections from a mask of another size', () => {
+    const merged = withCorrections(mask([0, 0, 0, 0], 2), { width: 4, height: 4, values: new Uint8ClampedArray(16).fill(255) }, { width: 4, height: 4, values: new Uint8ClampedArray(16).fill(255) })
+    expect(Array.from(merged.values)).toEqual([255, 255, 255, 255])
   })
 })

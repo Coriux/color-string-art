@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { CropSquare } from '../domain/imageInput.ts'
-import { paintSubjectMask, subjectCoverage } from '../domain/subjectMask.ts'
+import { paintSubjectMask, subjectCoverage, withCorrections } from '../domain/subjectMask.ts'
 import type { GrayImage } from '../domain/subjectMask.ts'
 import { useBrushStroke } from './brushStroke.ts'
 import type { CorrectionTool } from './PortraitPrepCard.tsx'
@@ -15,7 +15,7 @@ interface SubjectBrushProps {
   crop: CropSquare
   tool: CorrectionTool
   radius: number
-  onMaskChange: (mask: GrayImage) => void
+  onMaskChange: (mask: GrayImage, stroke: GrayImage) => void
 }
 
 const backgroundDimShare = 0.6
@@ -38,6 +38,7 @@ function renderSubjectOverlay(base: Uint8ClampedArray, coverage: Float32Array, r
 export function SubjectBrush({ target, resolution, mask, sourceWidth, sourceHeight, crop, tool, radius, onMaskChange }: SubjectBrushProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const workingMaskRef = useRef<GrayImage>(cloneMask(mask))
+  const strokeRef = useRef<GrayImage | null>(null)
   const baseRef = useRef<Uint8ClampedArray | null>(null)
 
   const redraw = useCallback(() => {
@@ -48,7 +49,7 @@ export function SubjectBrush({ target, resolution, mask, sourceWidth, sourceHeig
   }, [sourceWidth, sourceHeight, crop, resolution])
 
   useEffect(() => {
-    workingMaskRef.current = cloneMask(mask)
+    workingMaskRef.current = cloneMask(withCorrections(mask, workingMaskRef.current, strokeRef.current))
     baseRef.current = targetToRgba(target, resolution)
     redraw()
   }, [mask, target, resolution, redraw])
@@ -57,11 +58,16 @@ export function SubjectBrush({ target, resolution, mask, sourceWidth, sourceHeig
     resolution,
     radius,
     paintAt(x, y) {
-      paintSubjectMask(workingMaskRef.current, sourceWidth, sourceHeight, crop, resolution, x, y, radius, tool === 'add' ? 255 : 0)
+      const workingMask = workingMaskRef.current
+      strokeRef.current ??= { ...workingMask, values: new Uint8ClampedArray(workingMask.values.length) }
+      paintSubjectMask(workingMask, sourceWidth, sourceHeight, crop, resolution, x, y, radius, tool === 'add' ? 255 : 0)
+      paintSubjectMask(strokeRef.current, sourceWidth, sourceHeight, crop, resolution, x, y, radius, 255)
     },
     onStrokeChange: redraw,
     onStrokeEnd() {
-      onMaskChange(cloneMask(workingMaskRef.current))
+      const stroke = strokeRef.current
+      strokeRef.current = null
+      if (stroke) onMaskChange(cloneMask(workingMaskRef.current), stroke)
     },
   })
 

@@ -13,7 +13,7 @@ export interface SubjectCorrection {
   sourceWidth: number
   sourceHeight: number
   crop: CropSquare
-  onMaskChange: (mask: GrayImage) => void
+  onMaskChange: (mask: GrayImage, stroke: GrayImage) => void
 }
 
 type CorrectionControls = 'correcting' | 'correctionTool' | 'brushRadius' | 'maximumBrushRadius' | 'onCorrectingChange' | 'onCorrectionToolChange' | 'onBrushRadiusChange'
