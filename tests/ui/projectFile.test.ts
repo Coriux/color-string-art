@@ -44,6 +44,11 @@ describe('createProject', () => {
     expect(project.metric).toBe('oklab')
   })
 
+  it('starts new projects with the layered color engine', () => {
+    const project = createProject('New', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
+    expect(project.engine).toBe('layered')
+  })
+
   it('aims new projects at 2 km of thread', () => {
     const project = createProject('New', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
     expect(project.totalBudgetMeters).toBe(2000)

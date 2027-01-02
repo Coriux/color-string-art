@@ -24,3 +24,7 @@ export const defaultThreadLibrary: Thread[] = [
   { id: 'braun', name: 'Brown', hex: '#6B4226' },
   { id: 'beige', name: 'Beige', hex: '#D8C3A0' },
 ]
+
+export const classicThread: Thread = { id: 'schwarz', name: 'Black', hex: '#151515' }
+
+export const classicBackground = '#FFFFFF'

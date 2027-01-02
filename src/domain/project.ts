@@ -1,4 +1,4 @@
-import type { ErrorMetric, FrameConfig, LayerSequence, Thread } from '../engine/types.ts'
+import type { ErrorMetric, FrameConfig, LayerSequence, SolverEngine, Thread } from '../engine/types.ts'
 import type { SolveResult } from '../engine/solver.ts'
 import type { PinNumbering } from './pinNumbering.ts'
 import { areAdjustmentsValid, isNeutralAdjustments, neutralAdjustments } from './imageAdjustments.ts'
@@ -7,6 +7,7 @@ import { defaultPortraitPrep, portraitPresetIds, portraitPrepLimits, smoothingLe
 import type { PortraitPrepSettings } from './portraitPrep.ts'
 import { meanCoverageOf } from '../engine/layerStack.ts'
 import { truncateResult } from './threadLength.ts'
+import { classicBackground, classicThread } from './threadLibrary.ts'
 import type { FullSolve } from './threadLength.ts'
 
 export interface SpinProgress {
@@ -39,6 +40,12 @@ export interface ArchivedResult {
   threadsMayDiffer?: boolean
 }
 
+export interface LayeredPalette {
+  threads: Thread[]
+  background: string
+  layerBudgetMeters: (number | undefined)[]
+}
+
 export interface Project {
   schemaVersion: 1
   id: string
@@ -59,6 +66,8 @@ export interface Project {
   colorfulPalette?: boolean
   subjectMaskPng?: string
   portraitPrep?: PortraitPrepSettings
+  engine?: SolverEngine
+  layeredPalette?: LayeredPalette
   result?: ProjectResult
   progressBySequencesHash: Record<string, SpinProgress>
   archivedResults: Record<string, ArchivedResult>
@@ -81,14 +90,39 @@ export const hashText = (text: string): string => fnv1a(text)
 
 export const hashSequences = (sequences: LayerSequence[]): string => fnv1a(JSON.stringify(sequences))
 
+export const projectEngine = (project: Project): SolverEngine => project.engine ?? 'layered'
+
 export const resultInputFingerprint = (project: Project): string =>
   fnv1a(
     JSON.stringify({
       threads: project.threads.map(({ id, hex }) => ({ id, hex })),
       background: project.background,
       frame: project.frame,
+      ...(projectEngine(project) === 'classic' ? { engine: 'classic' } : {}),
     }),
   )
+
+export const withEngine = (project: Project, engine: SolverEngine): Project => {
+  if (projectEngine(project) === engine) return project
+  if (engine === 'classic') {
+    return {
+      ...project,
+      engine,
+      layeredPalette: { threads: project.threads, background: project.background, layerBudgetMeters: project.layerBudgetMeters },
+      threads: [{ ...classicThread }],
+      background: classicBackground,
+      layerBudgetMeters: [],
+    }
+  }
+  const { layeredPalette, ...rest } = project
+  return {
+    ...rest,
+    engine,
+    threads: layeredPalette?.threads ?? [],
+    background: layeredPalette?.background ?? project.background,
+    layerBudgetMeters: layeredPalette?.layerBudgetMeters ?? [],
+  }
+}
 
 export const projectAdjustments = (project: Project): ImageAdjustments => project.adjustments ?? neutralAdjustments
 
@@ -262,10 +296,28 @@ const validateArchivedResults = (archived: unknown): Record<string, ArchivedResu
   return Object.fromEntries(entries)
 }
 
-const validateLayerBudgets = (budgets: unknown): (number | undefined)[] => {
+const validateLayerBudgets = (budgets: unknown, field = 'layerBudgetMeters'): (number | undefined)[] => {
   if (budgets === undefined) return []
-  requireField(Array.isArray(budgets) && budgets.every((budget) => budget === null || budget === undefined || isFiniteNumber(budget)), 'layerBudgetMeters')
+  requireField(Array.isArray(budgets) && budgets.every((budget) => budget === null || budget === undefined || isFiniteNumber(budget)), field)
   return (budgets as (number | null | undefined)[]).map((budget) => budget ?? undefined)
+}
+
+const validateEngine = (engine: unknown): SolverEngine => {
+  if (engine === undefined) return 'layered'
+  requireField(engine === 'layered' || engine === 'classic', 'engine')
+  return engine as SolverEngine
+}
+
+const validateLayeredPalette = (palette: unknown): LayeredPalette | undefined => {
+  if (palette === undefined) return undefined
+  const field = 'layeredPalette'
+  requireField(isObject(palette) && isHexColor(palette.background), field)
+  const fields = palette as JsonObject
+  return {
+    threads: validateThreads(fields.threads, field),
+    background: fields.background as string,
+    layerBudgetMeters: validateLayerBudgets(fields.layerBudgetMeters, field),
+  }
 }
 
 const adjustmentNumberKeys = ['brightness', 'contrast', 'saturation', 'whitePoint', 'blackPoint'] as const
@@ -359,9 +411,13 @@ export const parseProject = (json: string): Project => {
   const focusMode = validateOptionalSwitch(fields.focusMode, 'focusMode')
   const colorfulPalette = validateOptionalSwitch(fields.colorfulPalette, 'colorfulPalette')
   const portraitPrep = validatePortraitPrep(fields.portraitPrep)
+  const engine = validateEngine(fields.engine)
+  const layeredPalette = validateLayeredPalette(fields.layeredPalette)
   requireField(fields.subjectMaskPng === undefined || isPngDataUrl(fields.subjectMaskPng), 'subjectMaskPng')
   const result = fields.result === undefined || fields.result === null ? undefined : validateResult(fields.result, false, 'result')
-  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, colorfulPalette, portraitPrep, progressBySequencesHash, archivedResults }
+  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, colorfulPalette, portraitPrep, engine, progressBySequencesHash, archivedResults }
+  if (layeredPalette === undefined) delete project.layeredPalette
+  else project.layeredPalette = layeredPalette
   if (result === undefined) delete project.result
   else project.result = result
   return project

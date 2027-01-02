@@ -51,6 +51,7 @@ export const createProject = (
   focusMode: false,
   colorfulPalette: false,
   portraitPrep: { ...defaultPortraitPrep },
+  engine: 'layered',
   ...(subjectMaskPng === undefined ? {} : { subjectMaskPng }),
   progressBySequencesHash: {},
   archivedResults: {},

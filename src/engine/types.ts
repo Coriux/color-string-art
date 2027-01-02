@@ -6,6 +6,8 @@ export const defaultErrorMetric: ErrorMetric = 'oklab'
 
 export type WrapDirection = 'cw' | 'ccw'
 
+export type SolverEngine = 'layered' | 'classic'
+
 export interface FrameConfig {
   pinCount: number
   hoopDiameterMm: number

@@ -16,6 +16,9 @@ import {
   isPortraitPrepActive,
   isResultCurrent,
   parseProject,
+  projectEngine,
+  resultInputFingerprint,
+  withEngine,
   secondaryInputFingerprint,
   serializeProject,
   withNewResult,
@@ -78,6 +81,7 @@ const buildProject = (): Project => ({
   focusMode: false,
   colorfulPalette: false,
   portraitPrep: { ...defaultPortraitPrep },
+  engine: 'layered',
   result: {
     sequences: sequencesA,
     linesPerLayer: [2],
@@ -625,5 +629,62 @@ describe('portrait prep fields', () => {
   it('flags a result computed before the prep was switched on', () => {
     const solved = withNewResult({ ...buildProject(), subjectMaskPng: maskPng }, buildSolveResult(sequencesB))
     expect(hasSecondaryInputChanged({ ...solved, portraitPrep: activePrep })).toBe(true)
+  })
+})
+
+describe('solver engine', () => {
+  const withoutEngine = () => {
+    const { engine: _engine, ...rest } = buildProject()
+    return rest
+  }
+
+  it('parses old projects without an engine as layered', () => {
+    const parsed = parseProject(JSON.stringify(withoutEngine()))
+    expect(parsed.engine).toBe('layered')
+    expect(projectEngine(withoutEngine() as Project)).toBe('layered')
+  })
+
+  it('keeps classic through a round trip and rejects unknown engines', () => {
+    const classic = withEngine(buildProject(), 'classic')
+    expect(parseProject(serializeProject(classic))).toEqual(classic)
+    expect(() => parseProject(JSON.stringify({ ...buildProject(), engine: 'fancy' }))).toThrow('engine')
+  })
+
+  it('leaves the result fingerprint of layered projects unchanged and marks results outdated after switching', () => {
+    const legacy = withoutEngine() as Project
+    expect(resultInputFingerprint(buildProject())).toBe(resultInputFingerprint(legacy))
+    const solved = withNewResult({ ...buildProject(), threads: [defaultThreadLibrary[1]], background: '#FFFFFF', layerBudgetMeters: [] }, buildSolveResult(sequencesB))
+    expect(isResultCurrent(solved)).toBe(true)
+    expect(isResultCurrent({ ...solved, engine: 'classic' })).toBe(false)
+  })
+
+  it('switching to classic fixes one black thread on white and keeps the color palette for later', () => {
+    const project = buildProject()
+    const classic = withEngine(project, 'classic')
+    expect(classic.engine).toBe('classic')
+    expect(classic.threads).toEqual([{ id: 'schwarz', name: 'Black', hex: '#151515' }])
+    expect(classic.background).toBe('#FFFFFF')
+    expect(classic.layerBudgetMeters).toEqual([])
+    expect(classic.layeredPalette).toEqual({ threads: project.threads, background: project.background, layerBudgetMeters: project.layerBudgetMeters })
+  })
+
+  it('switching back restores the previous palette', () => {
+    const project = buildProject()
+    const restored = withEngine(withEngine(project, 'classic'), 'layered')
+    expect(restored.engine).toBe('layered')
+    expect(restored.threads).toEqual(project.threads)
+    expect(restored.background).toBe(project.background)
+    expect(restored.layerBudgetMeters).toEqual(project.layerBudgetMeters)
+    expect(restored.layeredPalette).toBeUndefined()
+  })
+
+  it('does nothing when the engine stays the same', () => {
+    const classic = withEngine(buildProject(), 'classic')
+    expect(withEngine(classic, 'classic')).toBe(classic)
+  })
+
+  it('rejects an invalid stored palette', () => {
+    const classic = withEngine(buildProject(), 'classic')
+    expect(() => parseProject(JSON.stringify({ ...classic, layeredPalette: { threads: 'x', background: '#FFFFFF' } }))).toThrow('layeredPalette')
   })
 })
