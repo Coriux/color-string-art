@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ComputeStep } from '../../src/ui/ComputeStep.tsx'
 import { createProject } from '../../src/ui/projectFile.ts'
-import { hashSequences, withEngine, withNewResult, withThreadLength } from '../../src/domain/project.ts'
+import { activeLines, hashSequences, withEngine, withNewResult, withThreadLength } from '../../src/domain/project.ts'
 import type { Project } from '../../src/domain/project.ts'
 import type { SolveResult } from '../../src/engine/solver.ts'
 import type { LayerSequence } from '../../src/engine/types.ts'
@@ -276,5 +276,79 @@ describe('ComputeStep thread length', () => {
     renderLength({ ...solvedProject(), result: legacyResult })
     expect(screen.queryByLabelText('Thread length')).toBeNull()
     expect(screen.getByText('Recompute once to change the thread length afterwards without a new computation.')).toBeTruthy()
+  })
+})
+
+describe('ComputeStep adding thread', () => {
+  const lineCount = 30
+  const solvedSequences: LayerSequence[] = [
+    { start: { pin: 0, direction: 'cw' }, steps: Array.from({ length: lineCount }, (_, index) => ({ pin: (index * 97 + 120) % 288, direction: 'cw' as const })) },
+  ]
+  const solveResult: SolveResult = {
+    sequences: solvedSequences,
+    linesPerLayer: [lineCount],
+    metersPerLayer: [1999.6],
+    meanCoverage: 0.2,
+    lineOrder: new Array<number>(lineCount).fill(0),
+    stoppedBecause: 'budget',
+  }
+  const base = buildProject(false)
+  const weights = new Float32Array(base.frame.simResolution ** 2).fill(1)
+  const solvedProject = (): Project => {
+    const solved = withNewResult({ ...base, result: undefined }, solveResult)
+    return { ...solved, result: { ...solved.result!, metersPerLayer: [1999.6] } }
+  }
+  const renderAdd = (project: Project, onProjectChange = vi.fn()) => ({
+    onProjectChange,
+    ...render(<ComputeStep project={project} target={new Float32Array(0)} weights={weights} onProjectChange={onProjectChange} onRunningChange={vi.fn()} />),
+  })
+
+  it('offers +250 m, +500 m and +1 km', () => {
+    renderAdd(solvedProject())
+    const select = screen.getByLabelText('Extra thread') as HTMLSelectElement
+    expect(Array.from(select.options).map((option) => [option.value, option.textContent])).toEqual([
+      ['250', '+250 m'],
+      ['500', '+500 m'],
+      ['1000', '+1 km'],
+    ])
+    expect(select.value).toBe('500')
+    expect(screen.getByRole('button', { name: 'Add thread' })).toBeTruthy()
+  })
+
+  it('continues the solver from the current lines up to the longer target and stores the new target', async () => {
+    const project = solvedProject()
+    const { onProjectChange, rerender } = renderAdd(project)
+    fireEvent.change(screen.getByLabelText('Extra thread'), { target: { value: '1000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add thread' }))
+    expect(startSolve.mock.calls[0][0]).toMatchObject({ engine: 'layered', input: { totalBudgetMeters: 3000, resumeFrom: activeLines(project.result!) } })
+    const longer = { ...solveResult, linesPerLayer: [lineCount + 1], sequences: [{ ...solvedSequences[0], steps: [...solvedSequences[0].steps, { pin: 5, direction: 'cw' as const }] }], lineOrder: new Array<number>(lineCount + 1).fill(0) }
+    await act(async () => finishSolve(longer))
+    const extended = onProjectChange.mock.lastCall?.[0] as Project
+    expect(extended.totalBudgetMeters).toBe(3000)
+    expect(extended.result!.linesPerLayer).toEqual([lineCount + 1])
+    rerender(<ComputeStep project={extended} target={new Float32Array(0)} weights={weights} onProjectChange={onProjectChange} onRunningChange={vi.fn()} />)
+    expect((screen.getByLabelText('Thread target (m)') as HTMLInputElement).value).toBe('3000')
+  })
+
+  it('asks with the archive wording before extending a partly strung sequence', () => {
+    const solved = solvedProject()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderAdd({ ...solved, progressBySequencesHash: { [solved.result!.sequencesHash]: { position: 2, bookmarks: [], blockSize: 1, tempoMs: 800 } } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add thread' }))
+    expect(confirm).toHaveBeenCalledWith(
+      'This sequence already has stringing progress. Adding thread creates a new sequence; the current one is archived with its progress and stays selectable in String mode. Continue?',
+    )
+    expect(startSolve).not.toHaveBeenCalled()
+  })
+
+  it('needs a recompute instead when inputs changed since computing', () => {
+    renderAdd({ ...solvedProject(), metric: 'linearRgb' })
+    expect((screen.getByRole('button', { name: 'Add thread' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('is not offered for older results without the full solve', () => {
+    const { fullSequences: _full, lineOrder: _order, fullMeters: _meters, ...legacyResult } = solvedProject().result!
+    renderAdd({ ...solvedProject(), result: legacyResult })
+    expect(screen.queryByRole('button', { name: 'Add thread' })).toBeNull()
   })
 })

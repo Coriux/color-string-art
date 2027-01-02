@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { hexToLinearRgb } from '../engine/color.ts'
 import { meanCoverageOf } from '../engine/layerStack.ts'
 import { renderPreview } from '../engine/preview.ts'
-import type { SolveProgress, SolveResult } from '../engine/solver.ts'
+import type { ResumeLines, SolveProgress, SolveResult } from '../engine/solver.ts'
 import type { ErrorMetric, FrameConfig, LayerSequence, Thread } from '../engine/types.ts'
-import { hasSecondaryInputChanged, hasSpinProgress, isResultCurrent, projectEngine, resultFrame, withNewResult, withThreadLength } from '../domain/project.ts'
+import { activeLines, extendedTarget, hasSecondaryInputChanged, hasSpinProgress, isResultCurrent, projectEngine, resultFrame, withNewResult, withThreadLength } from '../domain/project.ts'
 import { solveRequestFor } from '../domain/solverInput.ts'
 import type { Project } from '../domain/project.ts'
 import { truncateResult } from '../domain/threadLength.ts'
@@ -39,6 +39,19 @@ const recomputeConfirmText =
 
 const lengthConfirmText =
   'This sequence already has stringing progress. Changing the thread length creates a new sequence; the current one is archived with its progress and stays selectable in String mode. Continue?'
+
+const extendConfirmText =
+  'This sequence already has stringing progress. Adding thread creates a new sequence; the current one is archived with its progress and stays selectable in String mode. Continue?'
+
+const extraThreadOptions = [
+  { meters: 250, label: '+250 m' },
+  { meters: 500, label: '+500 m' },
+  { meters: 1000, label: '+1 km' },
+]
+const defaultExtraMeters = 500
+const extendHint = 'Continues the computation from the current lines; the thread target grows accordingly.'
+
+const extendBlockedHint = 'Recompute first – the inputs changed since this result.'
 
 const legacyLengthText = 'Recompute once to change the thread length afterwards without a new computation.'
 
@@ -109,6 +122,8 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
   const [stopReason, setStopReason] = useState<SolveResult['stoppedBecause'] | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [lengthDraft, setLengthDraft] = useState<LengthDraft | null>(null)
+  const [extraMeters, setExtraMeters] = useState(defaultExtraMeters)
+  const [targetDraft, setTargetDraft] = useState<string | null>(null)
   const liveCanvasRef = useRef<HTMLCanvasElement>(null)
   const resultCanvasRef = useRef<HTMLCanvasElement>(null)
   const cancelRef = useRef<(() => void) | null>(null)
@@ -195,25 +210,22 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
 
   const handleMetricChange = (metric: ErrorMetric) => onProjectChange({ ...project, metric })
 
-  const handleStart = async () => {
+  const runSolve = async (runProject: Project, confirmText: string, resumeFrom?: ResumeLines) => {
     const resultHasSpinProgress = result !== undefined && hasSpinProgress(project.progressBySequencesHash[result.sequencesHash])
-    if (resultHasSpinProgress && !window.confirm(recomputeConfirmText)) return
+    if (resultHasSpinProgress && !window.confirm(confirmText)) return
     setIsRunning(true)
     setErrorMessage(null)
     setStopReason(null)
     setProgress(null)
     try {
-      const run = startSolve(
-        solveRequestFor(project, target, weights),
-        (next) => {
-          setProgress(next)
-          scheduleLiveDraw(next)
-        },
-      )
+      const run = startSolve(solveRequestFor(runProject, target, weights, resumeFrom), (next) => {
+        setProgress(next)
+        scheduleLiveDraw(next)
+      })
       cancelRef.current = run.cancel
       const solved = await run.result
       setStopReason(solved.stoppedBecause)
-      onProjectChange(withNewResult(projectRef.current, solved))
+      onProjectChange(withNewResult({ ...projectRef.current, totalBudgetMeters: runProject.totalBudgetMeters }, solved))
     } catch (error) {
       if (error instanceof SolveCancelledError) setStopReason('cancelled')
       else setErrorMessage(error instanceof Error ? error.message : 'The computation failed.')
@@ -221,6 +233,15 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
       cancelRef.current = null
       setIsRunning(false)
     }
+  }
+
+  const handleStart = () => runSolve(project, recomputeConfirmText)
+
+  const handleAddThread = () => {
+    const resumeFrom = result === undefined ? undefined : activeLines(result)
+    if (resumeFrom === undefined) return
+    setLengthDraft(null)
+    void runSolve({ ...project, totalBudgetMeters: extendedTarget(project, extraMeters) }, extendConfirmText, resumeFrom)
   }
 
   const confirmLengthChange = () => {
@@ -297,6 +318,23 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
             </div>
           </div>
         )}
+        {isResultShown && fullSolve !== undefined && (
+          <div className="stack">
+            <div className="button-row">
+              <select aria-label="Extra thread" value={extraMeters} onChange={(event) => setExtraMeters(Number(event.target.value))}>
+                {extraThreadOptions.map((option) => (
+                  <option key={option.meters} value={option.meters}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <button type="button" disabled={isRunning || secondaryInputChanged} onClick={handleAddThread}>
+                Add thread
+              </button>
+            </div>
+            <p className="hint-text">{secondaryInputChanged ? extendBlockedHint : extendHint}</p>
+          </div>
+        )}
         {isResultShown && fullSolve === undefined && <p className="hint-text">{legacyLengthText}</p>}
         <p className="stat-line">{modeTexts[engine]}</p>
         <div className="button-row">
@@ -347,9 +385,13 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
                 type="number"
                 min={1}
                 step="any"
-                defaultValue={project.totalBudgetMeters}
+                value={targetDraft ?? String(project.totalBudgetMeters)}
                 disabled={isRunning}
-                onChange={(event) => handleTotalBudgetChange(event.target.value)}
+                onChange={(event) => {
+                  setTargetDraft(event.target.value)
+                  handleTotalBudgetChange(event.target.value)
+                }}
+                onBlur={() => setTargetDraft(null)}
               />
             </label>
             <p className="hint-text">{targetHints[engine]}</p>
