@@ -159,3 +159,8 @@ export function detectSubject(
     },
   }
 }
+
+export type DetectionState =
+  | { status: 'idle' }
+  | { status: 'running'; progress: DetectionProgress | null }
+  | { status: 'error'; kind: Exclude<DetectionErrorKind, 'cancelled'>; message: string }

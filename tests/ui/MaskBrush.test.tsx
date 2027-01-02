@@ -46,3 +46,29 @@ describe('MaskBrush focus mode', () => {
     expect(screen.queryByText(focusHint)).toBeNull()
   })
 })
+
+describe('MaskBrush painting', () => {
+  it('paints the chosen weight where the pointer goes and reports it when the stroke ends', () => {
+    const onWeightsChange = vi.fn()
+    render(
+      <MaskBrush
+        target={new Float32Array(resolution * resolution * 3)}
+        resolution={resolution}
+        initialWeights={circleWeights(resolution)}
+        focusMode={false}
+        onWeightsChange={onWeightsChange}
+        onFocusModeChange={vi.fn()}
+      />,
+    )
+    const canvas = document.querySelector('canvas') as HTMLCanvasElement
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 80, height: 80, right: 80, bottom: 80, x: 0, y: 0, toJSON: () => ({}) })
+    canvas.setPointerCapture = () => {}
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 45, clientY: 45, pointerId: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 45, clientY: 45, pointerId: 1 })
+    expect(onWeightsChange).not.toHaveBeenCalled()
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    const weights = onWeightsChange.mock.calls[0][0] as Float32Array
+    expect(weights[4 * resolution + 4]).toBe(4)
+    expect(weights[0]).toBe(0)
+  })
+})
