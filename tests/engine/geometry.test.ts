@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import {
   contactPoint,
+  openHookDirection,
   pinCenter,
   pinGap,
   rasterizeSegment,
@@ -73,4 +74,53 @@ test('segment length factor is the length per rasterized pixel: 1 on the axes, â
   expect(segmentLengthFactor(0, 0, 5, 5)).toBeCloseTo(Math.SQRT2, 9)
   expect(segmentLengthFactor(0, 0, 4, 3)).toBeCloseTo(5 / 4, 9)
   expect(segmentLengthFactor(3, 3, 3, 3)).toBe(1)
+})
+
+const pointAt = (pin: number, config: FrameConfig, role: 'arrive' | 'depart', direction: 'cw' | 'ccw') =>
+  contactPoint(pin, direction, role, config, config.simResolution)
+
+const sideOfLine = ([ax, ay]: number[], [bx, by]: number[], [px, py]: number[]) => (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+
+const segmentsCross = (a: number[], b: number[], c: number[], d: number[]) =>
+  sideOfLine(a, b, c) * sideOfLine(a, b, d) < 0 && sideOfLine(c, d, a) * sideOfLine(c, d, b) < 0
+
+test('open hook direction for hand-worked turns on a clock face', () => {
+  const clock = 12
+  expect(openHookDirection(3, 0, 9, clock)).toBe('ccw')
+  expect(openHookDirection(9, 0, 3, clock)).toBe('cw')
+  expect(openHookDirection(0, 6, 3, clock)).toBe('ccw')
+  expect(openHookDirection(0, 6, 9, clock)).toBe('cw')
+  expect(openHookDirection(10, 2, 11, clock)).toBe('ccw')
+  expect(openHookDirection(10, 2, 7, clock)).toBe('cw')
+  expect(openHookDirection(4, 10, 4, clock)).toBe('cw')
+})
+
+test.each([288, 290, 73])('open hook turns with the thread and keeps both threads apart at the nail (%i pins)', (pinCount) => {
+  const config: FrameConfig = { ...frame, pinCount, nailDiameterMm: 2 }
+  const middle = 5
+  let turnMismatches = 0
+  let crossings = 0
+  let crossingsWithOppositeWrap = 0
+  let checked = 0
+  for (let previous = 0; previous < pinCount; previous++) {
+    for (let next = 0; next < pinCount; next++) {
+      if (previous === next || pinGap(previous, middle, pinCount) < 8 || pinGap(next, middle, pinCount) < 8) continue
+      const direction = openHookDirection(previous, middle, next, pinCount)
+      const turn = sideOfLine(pinCenter(previous, config, 400), pinCenter(middle, config, 400), pinCenter(next, config, 400))
+      if (direction !== (turn > 0 ? 'cw' : 'ccw')) turnMismatches++
+      const crossesWith = (wrap: 'cw' | 'ccw') =>
+        segmentsCross(
+          pinCenter(previous, config, 400),
+          pointAt(middle, config, 'arrive', wrap),
+          pointAt(middle, config, 'depart', wrap),
+          pinCenter(next, config, 400),
+        )
+      if (crossesWith(direction)) crossings++
+      if (crossesWith(direction === 'cw' ? 'ccw' : 'cw')) crossingsWithOppositeWrap++
+      checked++
+    }
+  }
+  expect(turnMismatches).toBe(0)
+  expect(crossings).toBe(0)
+  expect(crossingsWithOppositeWrap).toBe(checked)
 })

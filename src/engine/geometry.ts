@@ -75,6 +75,11 @@ export function pinGap(a: number, b: number, pinCount: number): number {
   return Math.min(difference, pinCount - difference)
 }
 
+export function openHookDirection(previousPin: number, pin: number, nextPin: number, pinCount: number): WrapDirection {
+  const counterclockwiseDistance = (other: number) => (pin - other + pinCount) % pinCount
+  return counterclockwiseDistance(nextPin) < counterclockwiseDistance(previousPin) ? 'ccw' : 'cw'
+}
+
 export function countThreadsPerLayer(
   sequences: LayerSequence[],
   frame: FrameConfig,
