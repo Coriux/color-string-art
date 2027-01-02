@@ -22,24 +22,24 @@
     }
   ],
   "linesPerLayer": [
-    542,
-    664,
-    593,
-    4097
+    0,
+    29,
+    21,
+    3924
   ],
   "metersPerLayer": [
-    267.2,
-    288.6,
-    248.4,
-    1963
+    0,
+    14.2,
+    10.3,
+    1975.3
   ],
-  "meanCoverage": 0.813,
-  "stoppedBecause": "noGain",
-  "runtimeSeconds": 80.5,
+  "meanCoverage": 0.707,
+  "stoppedBecause": "budget",
+  "runtimeSeconds": 55.5,
   "settings": {
     "colors": 4,
-    "budgetMeters": 5000,
-    "metric": "linearRgb",
+    "budgetMeters": 2000,
+    "metric": "oklab",
     "pins": 288
   }
 }

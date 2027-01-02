@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseSamplePreviewStats } from '../../src/ui/samplePreview.ts'
 import { sampleImages } from '../../src/ui/samples.ts'
+import { defaultFrame, defaultTotalBudgetMeters } from '../../src/ui/projectFile.ts'
+import { defaultErrorMetric } from '../../src/engine/types.ts'
 
 const previewPath = (id: string, extension: string) => join(process.cwd(), 'public', 'samples', 'previews', `${id}.${extension}`)
 
@@ -17,13 +19,13 @@ const validStats = {
 }
 
 describe('precomputed sample previews', () => {
-  it.each(sampleImages)('$title has a preview image and valid stats', (sample) => {
+  it.each(sampleImages)('$title has a preview image and stats computed with the current defaults', (sample) => {
     expect(existsSync(previewPath(sample.id, 'png'))).toBe(true)
     const stats = parseSamplePreviewStats(JSON.parse(readFileSync(previewPath(sample.id, 'json'), 'utf8')))
     expect(stats.palette.length).toBeGreaterThan(0)
     expect(stats.metersPerLayer).toHaveLength(stats.palette.length)
     expect(stats.linesPerLayer).toHaveLength(stats.palette.length)
-    expect(stats.settings).toEqual({ colors: 4, budgetMeters: 5000, metric: 'linearRgb', pins: 288 })
+    expect(stats.settings).toEqual({ colors: 4, budgetMeters: defaultTotalBudgetMeters, metric: defaultErrorMetric, pins: defaultFrame.pinCount })
   })
 })
 
