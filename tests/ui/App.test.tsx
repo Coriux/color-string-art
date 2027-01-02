@@ -125,6 +125,32 @@ describe('App steps', () => {
   })
 })
 
+describe('App vivid colors', () => {
+  const clickButton = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  const saturationSlider = () => screen.getByRole('slider', { name: 'Saturation' }) as HTMLInputElement
+  const adjustmentsSwitch = () => screen.getByRole('switch', { name: 'Enable adjustments' }) as HTMLInputElement
+  const vividSwitch = () => screen.getByRole('switch', { name: 'Vivid colors' }) as HTMLInputElement
+
+  it('sets the visible saturation slider to +100 when switched on and back when switched off', async () => {
+    storageMock.loadProject.mockResolvedValueOnce(undefined).mockResolvedValue(buildProject())
+    await importFile(buildProject())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Colors' })).toBeTruthy())
+    await clickButton('Colors')
+    expect(vividSwitch().checked).toBe(false)
+    await act(async () => fireEvent.click(vividSwitch()))
+    expect(vividSwitch().checked).toBe(true)
+    await clickButton('Adjust')
+    expect(saturationSlider().value).toBe('100')
+    expect(adjustmentsSwitch().checked).toBe(true)
+    expect(storageMock.saveProject.mock.lastCall?.[0]).toMatchObject({ vividColors: true, adjustments: { enabled: true, saturation: 100 } })
+    await clickButton('Colors')
+    await act(async () => fireEvent.click(vividSwitch()))
+    await clickButton('Adjust')
+    expect(saturationSlider().value).toBe('0')
+    expect(adjustmentsSwitch().checked).toBe(false)
+  })
+})
+
 describe('App classic mode', () => {
   it('switches to classic black & white and back to the previous colors', async () => {
     const project = { ...buildProject(), threads: [{ id: 'rot', name: 'Red', hex: '#C8102E' }], background: '#EEEEEE' }
