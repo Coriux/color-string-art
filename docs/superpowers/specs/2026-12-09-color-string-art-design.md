@@ -212,7 +212,7 @@ Ziel: den Look der alten Yoda-Vorlage (grauer Hintergrund, weiche dunkle Kontur,
 Ziel: Chris' Algorithmus von 2019 (Yoda-Bild) als eigene Option in der App, exakt wie damals. Galerie-Runde 5 hat gezeigt: altes Skript plus Porträt-Vorbereitung liegt bei den meisten Motiven auf 5★, etwa gleichauf mit der korrigierten App.
 
 **Bedienung**
-- Schritt „Colors“, Karte „Mode“: „Color (layered)“ oder „Classic black & white“, darunter „One black thread on a white board: each line goes where the picture is darkest.“
+- Schritt „Colors“, Karte „Mode“: „Color (layered)“ oder „Classic black & white“, darunter „Classic uses one black thread on a white board; each line goes where the picture is darkest.“
 - Klassik: Faden fest Schwarz (`#151515`, Bibliothekseintrag „Black“), Hintergrund fest Weiß, beides nur angezeigt. Farbvorschlag, Schalter „Vivid colors“ und Bibliothek sind ausgeblendet. Zurück auf „Color“ stellt Palette, Hintergrund und Farbbudgets von vorher wieder her (gemerkt in `layeredPalette`).
 - Schritt „Compute“ zeigt „Mode: Classic black & white“ bzw. „Mode: Color (layered)“. Unter „Advanced“ bleibt nur das Fadenziel (Hinweis: der Klassik-Lauf legt immer das volle Ziel); Farbabgleich und Budgets je Farbe sind im Klassik-Modus ausgeblendet.
 - Pinsel (Wichtigkeit) und Fokusmodus wirken im Klassik-Modus nicht auf die Linienwahl, nur auf die Deckungskennzahl. Das entspricht dem Original.

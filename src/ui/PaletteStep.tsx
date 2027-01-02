@@ -28,7 +28,7 @@ const engineOptions: { engine: SolverEngine; label: string }[] = [
   { engine: 'layered', label: 'Color (layered)' },
   { engine: 'classic', label: 'Classic black & white' },
 ]
-const classicHint = 'One black thread on a white board: each line goes where the picture is darkest.'
+const classicHint = 'Classic uses one black thread on a white board; each line goes where the picture is darkest.'
 const vividSwitchHint =
   'Suggests clearly colored threads that occur in the picture plus one dark thread, and weighs color more strongly when computing. Switching on also sets Saturation in the Adjust step to +100 if it is at 0; switching off puts it back to 0. Press Suggest afterwards to update the colors.'
 
