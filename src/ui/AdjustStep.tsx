@@ -149,7 +149,7 @@ export function AdjustStep({ target, resolution, adjustments, onAdjustmentsChang
           Reset all
         </button>
       </div>
-      <div className="split-main">
+      <div className="split-main split-main-sticky">
         <div className="adjust-compare">
           {isCorrecting ? (
             <figure className="canvas-frame adjust-figure">

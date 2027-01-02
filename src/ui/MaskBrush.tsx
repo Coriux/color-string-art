@@ -157,7 +157,7 @@ export function MaskBrush({ target, resolution, initialWeights, focusMode, onWei
           Reset all
         </button>
       </div>
-      <div className="split-main">
+      <div className="split-main split-main-sticky">
         <div className="canvas-frame">
           <canvas
             ref={canvasRef}

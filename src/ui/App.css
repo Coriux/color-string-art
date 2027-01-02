@@ -1128,6 +1128,13 @@ label > select {
   gap: var(--space-2);
 }
 
+@media (min-width: 801px) {
+  .split-main-sticky {
+    position: sticky;
+    top: var(--space-4);
+  }
+}
+
 @media (max-width: 800px) {
   .split-layout {
     grid-template-columns: minmax(0, 1fr);
