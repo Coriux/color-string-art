@@ -77,6 +77,8 @@ const fnv1a = (text: string): string => {
   return hash.toString(16).padStart(8, '0')
 }
 
+export const hashText = (text: string): string => fnv1a(text)
+
 export const hashSequences = (sequences: LayerSequence[]): string => fnv1a(JSON.stringify(sequences))
 
 export const resultInputFingerprint = (project: Project): string =>

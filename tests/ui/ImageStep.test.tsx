@@ -156,3 +156,32 @@ describe('ImageStep samples', () => {
     expect(links[0].getAttribute('rel')).toBe('noopener')
   })
 })
+
+describe('ImageStep transparent uploads', () => {
+  const upload = async (pixels: number[]) => {
+    fakeContext.getImageData = () => ({ data: Uint8ClampedArray.from(pixels) })
+    const onImageReady = vi.fn()
+    const { container } = render(<ImageStep onImageReady={onImageReady} onCropChange={vi.fn()} />)
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(['png'], 'cutout.png', { type: 'image/png' })] } })
+    })
+    await waitFor(() => expect(onImageReady).toHaveBeenCalledTimes(1))
+    return onImageReady.mock.calls[0][0]
+  }
+
+  afterEach(() => {
+    fakeContext.getImageData = () => ({ data: new Uint8ClampedArray(2 * 2 * 4).fill(200) })
+  })
+
+  it('keeps the transparency of a PNG as the subject mask before flattening on white', async () => {
+    const payload = await upload([10, 20, 30, 0, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255])
+    expect(Array.from(payload.subjectMask.values)).toEqual([0, 255, 255, 255])
+    expect(Array.from(payload.rgba.slice(0, 4))).toEqual([255, 255, 255, 255])
+  })
+
+  it('reports no subject mask for an opaque photo', async () => {
+    const payload = await upload(Array.from({ length: 16 }, (_, index) => (index % 4 === 3 ? 255 : 90)))
+    expect(payload.subjectMask).toBeUndefined()
+  })
+})
