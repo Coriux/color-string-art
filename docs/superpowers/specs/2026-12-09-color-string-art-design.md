@@ -220,7 +220,12 @@ Ziel: Chris' Algorithmus von 2019 (Yoda-Bild) als eigene Option in der App, exak
 
 **Pins und Wickelrichtung**
 - Bei Pinzahlen, die durch 4 teilbar sind, rechnet der Kern exakt in der Original-Geometrie; App-Pin = (Klassik-Pin + Pins/4) mod Pins (288 Pins: Klassik 0 = App 72 auf 3 Uhr). Sonst startet die Klassik-Geometrie bei 12 Uhr und App-Pin = Klassik-Pin.
-- Jeder Schritt wird im Uhrzeigersinn gewickelt („cw“). Die Vorschau zeichnet dieselben Sehnen wie das Klassik-Raster (Test: ≥ 99 % der Klassik-Pixel liegen höchstens 2 px neben einer Vorschau-Linie; Abweichung durch Nagelradius und Pixelraster, < 2,5 mm).
+- Wickelrichtung je Pin wie in Chris' alter Web-App: offener Haken, der Faden dreht am Nagel in die Richtung, in die er ohnehin abbiegt. Liegt der nächste Pin gegen den Uhrzeigersinn näher am aktuellen als der vorige, wird gegen den Uhrzeigersinn gewickelt, sonst im Uhrzeigersinn (`openHookDirection` in `src/engine/geometry.ts`). So kreuzen sich ankommender und abgehender Faden am Nagel nicht; mit der jeweils anderen Richtung täten sie es (beides im Test).
+- Die Regel rechnet mit der Lage am Reifen (von vorne gesehen), nicht mit den Pin-Beschriftungen. Nummerierung, Startpin und Pinzahl ändern die Richtung daher nicht.
+- Start-Pin und letzter Pin haben keinen Vorgänger bzw. Nachfolger und stehen fest auf „im Uhrzeigersinn“. Nach dem Kürzen behält der neue letzte Pin seine Richtung aus der vollen Folge.
+- Die Richtung ändert nur, auf welcher Nagelseite der Faden sitzt: Die Pinfolge bleibt gleich, die Länge je Linie ändert sich im Millimeterbereich. Fadenziel, Meter und Schieberegler rechnen mit den endgültigen Richtungen. Beispiel Pearl Earring, 2 km: 51 % im, 49 % gegen den Uhrzeigersinn.
+- Klassik-Ergebnisse, die vor dieser Regel berechnet wurden, sind durchgehend „cw“; „Recompute“ setzt die Richtungen.
+- Die Vorschau zeichnet dieselben Sehnen wie das Klassik-Raster (Test: ≥ 99 % der Klassik-Pixel liegen höchstens 2 px neben einer Vorschau-Linie; Abweichung durch Nagelradius und Pixelraster, < 2,5 mm).
 - Ergebnis ist ein normales Ein-Faden-Ergebnis (`lineOrder` nur 0), daher funktionieren Längen-Schieberegler, Spann-Modus, Fortschritt und Archiv unverändert.
 
 **Projektdatei**
@@ -236,7 +241,7 @@ Ziel: Chris' Algorithmus von 2019 (Yoda-Bild) als eigene Option in der App, exak
 **„Add thread“ im Schritt „Compute“**
 - Unter dem Längen-Schieberegler: Auswahl „+250 m“, „+500 m“ (Standard), „+1 km“ und Knopf „Add thread“.
 - Neues Fadenziel = aktuell verwendete Fadenlänge (gerundet) plus Auswahl; es wird als „Thread target“ gespeichert, das Feld unter „Advanced“ zeigt den neuen Wert, das Maximum des Schiebereglers wächst mit.
-- Der Solver setzt vom aktuellen Ergebnis aus fort: die vorhandenen Linien werden in `lineOrder`-Reihenfolge nachgespielt (Farb-Solver: LayerStack, Vorgänger-Pin, Meter; Klassik: Rest-Dunkel und gesperrte letzte 20 Pins), danach geht es greedy weiter bis zum neuen Ziel. Beim Farb-Solver bleibt der „kein Gewinn“-Stopp. Ein gekürztes Ergebnis wird ab der gekürzten Länge verlängert.
+- Der Solver setzt vom aktuellen Ergebnis aus fort: die vorhandenen Linien werden in `lineOrder`-Reihenfolge nachgespielt (Farb-Solver: LayerStack, Vorgänger-Pin, Meter; Klassik: Rest-Dunkel und gesperrte letzte 20 Pins), danach geht es greedy weiter bis zum neuen Ziel. In der Klassik bekommt der bisher letzte Pin dabei seine Wickelrichtung passend zur ersten neuen Linie, alle anderen Linien bleiben unverändert. Beim Farb-Solver bleibt der „kein Gewinn“-Stopp. Ein gekürztes Ergebnis wird ab der gekürzten Länge verlängert.
 - Bei einem Lauf, der am Fadenziel endete, ist die Fortsetzung Pin für Pin identisch mit einem frischen längeren Lauf (Test: 1 km + 0,5 km gegen frische 1,5 km auf einem synthetischen Ziel, Farb-Solver und Klassik). Grund: Beide Solver sind deterministisch, das Nachspielen stellt den Zustand exakt her, und der beim Budget-Stopp verworfene Kandidat ist genau der erste der Fortsetzung.
 - Wurde schon gespannt, fragt die App wie beim Neuberechnen; das alte Ergebnis wird mit Fortschritt archiviert.
 - Nicht verfügbar für alte Ergebnisse ohne vollständige Folge (Hinweis „Recompute once …“) und gesperrt, wenn sich seit der Berechnung Eingaben geändert haben („Recompute first – the inputs changed since this result.“).
