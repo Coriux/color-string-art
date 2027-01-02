@@ -48,7 +48,7 @@ const errorTexts: Record<Exclude<DetectionErrorKind, 'cancelled'>, string> = {
 const progressText = (progress: DetectionProgress | null): string => {
   if (progress === null || progress.phase === 'loading') return 'Starting subject detection…'
   if (progress.phase === 'detecting') return 'Finding subject…'
-  return `Downloading subject detection… ${Math.floor((progress.loaded / progress.total) * 100)} %`
+  return `Downloading subject detection… ${Math.floor((progress.loaded / progress.total) * 100)}\u00a0%`
 }
 
 interface PrepSliderProps {

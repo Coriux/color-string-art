@@ -59,10 +59,11 @@ async function detect(request: DetectionWorkerRequest): Promise<void> {
   const modelBytes = await downloadModel()
   respond({ type: 'progress', progress: { phase: 'loading' } })
   const { ort, backend } = await loadRuntime()
+  ort.env.logLevel = 'error'
   ort.env.wasm.numThreads = 1
   ort.env.wasm.proxy = false
   const executionProviders = backend === 'webgpu' ? ['webgpu', 'wasm'] : ['wasm']
-  const session = await ort.InferenceSession.create(new Uint8Array(modelBytes), { executionProviders, graphOptimizationLevel: 'all' })
+  const session = await ort.InferenceSession.create(new Uint8Array(modelBytes), { executionProviders, graphOptimizationLevel: 'all', logSeverityLevel: 3 })
   respond({ type: 'progress', progress: { phase: 'detecting' } })
   const side = subjectModel.inputSide
   const input = modelInputTensor(request.image.rgba, request.image.width, request.image.height, side)
