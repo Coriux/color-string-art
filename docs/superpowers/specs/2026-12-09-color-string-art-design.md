@@ -72,7 +72,7 @@ Referenz-Repos (nur Ideen, kein Code übernommen): `halfmonty/StringArtGenerator
 - Jeder Schritt: für jede Farbe alle gültigen Ziel-Pins bewerten (Mindestabstand Default 20 Pins, kein direktes Zurück), beste (Farbe, Linie) wählen, Simulation aktualisieren.
 - Abbruch, wenn keine Linie mehr Gewinn bringt oder Linien-/Meter-Budget erreicht.
 - Fehlerbewertung (seit 02.01.2027): Standard für neue Projekte ist OKLab (wahrnehmungsnah, Dunkles und Kontrast bleiben erhalten); lineares RGB bleibt unter „Advanced“ wählbar. Gespeicherte Projekte behalten ihre Metrik.
-- Farbgewicht: Im OKLab-Fehler zählen Farbunterschiede (a/b) fünffach: Fehler = ΔL² + 5 · (Δa² + Δb²), ohne Regler (Ausnahme: 15-fach mit „Vivid colors“, siehe Abschnitt 14). Ohne Gewicht gewinnt Schwarz auch in hellen, gesättigten Flächen (Himmel, Blüten), und helle Farben bekamen bis 2 km keine Linie. Reine Schwarz-/Grau-Paletten auf Weiß sind davon unberührt, weil ihre Mischung keinen Farbanteil hat.
+- Farbgewicht: Im OKLab-Fehler zählen Farbunterschiede (a/b) fünffach: Fehler = ΔL² + 5 · (Δa² + Δb²), ohne Regler (Ausnahme: 15-fach mit „Vivid colors“, siehe Abschnitt 15). Ohne Gewicht gewinnt Schwarz auch in hellen, gesättigten Flächen (Himmel, Blüten), und helle Farben bekamen bis 2 km keine Linie. Reine Schwarz-/Grau-Paletten auf Weiß sind davon unberührt, weil ihre Mischung keinen Farbanteil hat.
 - Fadenziel (seit 02.01.2027, unter „Advanced“ als „Thread target“): neue Projekte rechnen bis 2 km Gesamtfaden (vorher 5 km). Der Lauf endet am Ziel oder früher, falls keine Linie mehr Gewinn bringt; danach lässt sich der Faden per Regler ohne Neuberechnung kürzen.
 
 **Lehren aus dem Spike (müssen umgesetzt werden)**
@@ -231,7 +231,7 @@ Ziel: Chris' Algorithmus von 2019 (Yoda-Bild) als eigene Option in der App, exak
 - `tests/fixtures/classic-synthetic.png` ist ein synthetisches Graustufenbild (500 px, Verlauf, Scheibe mit zwei hellen Punkten, Ring, schräger Balken, Schachbrett unten), erzeugt mit numpy. `classic-synthetic-expected.json` ist die Ausgabe des unveränderten Original-Skripts (Python 3.12, numpy 2.6, OpenCV 5.1) auf diesem Bild: 3.501 Pins. Der Test verlangt Gleichheit Pin für Pin.
 - Das Original-Skript und das Yoda-Bild sind privat und liegen nicht im Repo.
 
-## 14. Kräftige Farben „Vivid colors“ (02.01.2027)
+## 15. Kräftige Farben „Vivid colors“ (02.01.2027)
 
 Ziel: der Look von Variante D aus Galerie-Runde 6 (Chris' Favorit, 5★) als Schalter in der App. Der Schalter im Schritt „Colors“ ersetzt „Colorful suggestion“, ist für neue Projekte aus und im Klassik-Modus ausgeblendet.
 
