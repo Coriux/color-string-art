@@ -72,7 +72,7 @@ Referenz-Repos (nur Ideen, kein Code übernommen): `halfmonty/StringArtGenerator
 - Jeder Schritt: für jede Farbe alle gültigen Ziel-Pins bewerten (Mindestabstand Default 20 Pins, kein direktes Zurück), beste (Farbe, Linie) wählen, Simulation aktualisieren.
 - Abbruch, wenn keine Linie mehr Gewinn bringt oder Linien-/Meter-Budget erreicht.
 - Fehlerbewertung (seit 02.01.2027): Standard für neue Projekte ist OKLab (wahrnehmungsnah, Dunkles und Kontrast bleiben erhalten); lineares RGB bleibt unter „Advanced“ wählbar. Gespeicherte Projekte behalten ihre Metrik.
-- Farbgewicht: Im OKLab-Fehler zählen Farbunterschiede (a/b) fünffach: Fehler = ΔL² + 5 · (Δa² + Δb²), fest, ohne Regler. Ohne Gewicht gewinnt Schwarz auch in hellen, gesättigten Flächen (Himmel, Blüten), und helle Farben bekamen bis 2 km keine Linie. Reine Schwarz-/Grau-Paletten auf Weiß sind davon unberührt, weil ihre Mischung keinen Farbanteil hat.
+- Farbgewicht: Im OKLab-Fehler zählen Farbunterschiede (a/b) fünffach: Fehler = ΔL² + 5 · (Δa² + Δb²), ohne Regler (Ausnahme: 15-fach mit „Vivid colors“, siehe Abschnitt 14). Ohne Gewicht gewinnt Schwarz auch in hellen, gesättigten Flächen (Himmel, Blüten), und helle Farben bekamen bis 2 km keine Linie. Reine Schwarz-/Grau-Paletten auf Weiß sind davon unberührt, weil ihre Mischung keinen Farbanteil hat.
 - Fadenziel (seit 02.01.2027, unter „Advanced“ als „Thread target“): neue Projekte rechnen bis 2 km Gesamtfaden (vorher 5 km). Der Lauf endet am Ziel oder früher, falls keine Linie mehr Gewinn bringt; danach lässt sich der Faden per Regler ohne Neuberechnung kürzen.
 
 **Lehren aus dem Spike (müssen umgesetzt werden)**
@@ -206,7 +206,7 @@ Ziel: Chris' Algorithmus von 2019 (Yoda-Bild) als eigene Option in der App, exak
 
 **Bedienung**
 - Schritt „Colors“, Karte „Mode“: „Color (layered)“ oder „Classic black & white“, darunter „Your 2019 algorithm: one black thread on a white board.“
-- Klassik: Faden fest Schwarz (`#151515`, Bibliothekseintrag „Black“), Hintergrund fest Weiß, beides nur angezeigt. Farbvorschlag, bunter Vorschlag und Bibliothek sind ausgeblendet. Zurück auf „Color“ stellt Palette, Hintergrund und Farbbudgets von vorher wieder her (gemerkt in `layeredPalette`).
+- Klassik: Faden fest Schwarz (`#151515`, Bibliothekseintrag „Black“), Hintergrund fest Weiß, beides nur angezeigt. Farbvorschlag, Schalter „Vivid colors“ und Bibliothek sind ausgeblendet. Zurück auf „Color“ stellt Palette, Hintergrund und Farbbudgets von vorher wieder her (gemerkt in `layeredPalette`).
 - Schritt „Compute“ zeigt „Mode: Classic black & white“ bzw. „Mode: Color (layered)“. Unter „Advanced“ bleibt nur das Fadenziel (Hinweis: der Klassik-Lauf legt immer das volle Ziel); Farbabgleich und Budgets je Farbe sind im Klassik-Modus ausgeblendet.
 - Pinsel (Wichtigkeit) und Fokusmodus wirken im Klassik-Modus nicht auf die Linienwahl, nur auf die Deckungskennzahl. Das entspricht dem Original.
 
@@ -230,3 +230,31 @@ Ziel: Chris' Algorithmus von 2019 (Yoda-Bild) als eigene Option in der App, exak
 **Goldener Test**
 - `tests/fixtures/classic-synthetic.png` ist ein synthetisches Graustufenbild (500 px, Verlauf, Scheibe mit zwei hellen Punkten, Ring, schräger Balken, Schachbrett unten), erzeugt mit numpy. `classic-synthetic-expected.json` ist die Ausgabe des unveränderten Original-Skripts (Python 3.12, numpy 2.6, OpenCV 5.1) auf diesem Bild: 3.501 Pins. Der Test verlangt Gleichheit Pin für Pin.
 - Das Original-Skript und das Yoda-Bild sind privat und liegen nicht im Repo.
+
+## 14. Kräftige Farben „Vivid colors“ (02.01.2027)
+
+Ziel: der Look von Variante D aus Galerie-Runde 6 (Chris' Favorit, 5★) als Schalter in der App. Der Schalter im Schritt „Colors“ ersetzt „Colorful suggestion“, ist für neue Projekte aus und im Klassik-Modus ausgeblendet.
+
+**Warum der bisherige Vorschlag grau war**
+- Hauptursache: Der Startfehler gegen die weiße Platte besteht beim aufbereiteten Pearl Earring zu 99 % aus Helligkeit. Beige, Braun, Grau und Schwarz decken Helligkeit am besten ab, also gewannen sie.
+- 55 % des Bildgewichts sind fast farblos. Der einfarbig graue Hintergrund der Porträt-Vorbereitung ist davon nur ein kleiner Teil (14 %), das Problem bestand deshalb auch ohne Vorbereitung.
+- Der bunte Vorschlag verlangte nur zwei farbige Fäden und füllte den Rest mit Braun und Dunkelgrau.
+
+**Palettenvorschlag (`suggestPalette` mit `vivid`)**
+- Zuerst kommt der eine dunkle Faden: Schwarz, sonst Dunkelgrau, sonst eine dunkle Farbe, die im Bild vorkommt. Ein gesperrter dunkler Faden (OKLab-Helligkeit unter 0,43) gilt als dieser Faden.
+- Farbige Fäden werden danach bewertet, was sie zusammen mit dem dunklen Faden zusätzlich verbessern, mit Farbgewicht 15. Helligkeit übernimmt der dunkle Faden; graue Flächen bringen keinem farbigen Faden etwas.
+- Ein Farbton kommt im Bild vor, wenn mindestens 5 % der Farbmenge (Gewicht × Buntheit) höchstens 30° neben dem Farbton des Fadens liegen. Andere Farbtöne werden nicht vorgeschlagen.
+- Reihenfolge: erst Farbtöne mit mehr als 30° Abstand zu den schon gewählten, dann weitere passende klare Farben, dann passende dunkle Farben (z. B. Navy beim Wal), erst danach Grau/Beige/Weiß. Ein fremder Farbton kommt nur, wenn die Bibliothek sonst nichts mehr hergibt.
+- Schwarz-Weiß-Fotos behalten die neutrale Regel. Weil +100 Sättigung auch einen Sepia-Stich verdoppelt, steigt die Schwelle für „farbig“ mit der Sättigung mit.
+- Gesperrte und ausgeschlossene Fäden gelten wie bisher.
+
+**Berechnung**
+- Farbgewicht 15 statt 5 als Solver-Parameter `chromaWeight`. Er steht im Auftrag an den Worker, auch beim Fortsetzen („Add thread“). Wirkt nur mit „Perceptual“, nicht mit „Physical light mixing“.
+- Das Gewicht gehört zum sekundären Fingerabdruck (R16): Umschalten markiert das Ergebnis als veraltet. Ohne „Vivid colors“ fehlt der Parameter, Ergebnisse und Fingerabdrücke bleiben gleich.
+
+**Sättigung**
+- Einschalten stellt den sichtbaren Regler „Saturation“ auf +100, wenn er auf 0 steht, und schaltet die Anpassungen dafür ein. Andere Werte bleiben unverändert.
+- Ausschalten stellt ihn auf 0 zurück, wenn er noch auf +100 steht, und stellt den vorherigen Zustand von „Enable adjustments“ wieder her. Ein +100, das schon vor dem Einschalten gesetzt war, bleibt stehen.
+
+**Projektdatei**
+- Neue optionale Felder `vividColors` und `adjustmentsEnabledBeforeVivid`. Das alte Feld `colorfulPalette` wird beim Import ignoriert: Alte Projekte laden mit „Vivid colors“ aus, damit ihre Ergebnisse gültig bleiben.
