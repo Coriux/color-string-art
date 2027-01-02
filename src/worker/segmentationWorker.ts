@@ -43,6 +43,7 @@ async function downloadModel(): Promise<ArrayBuffer> {
     {
       url: subjectModel.url,
       expectedBytes: subjectModel.bytes,
+      expectedSha256: subjectModel.sha256,
       cacheName: subjectModel.cacheName,
       fetchModel: (url) => fetch(url),
       cacheStorage: typeof caches === 'undefined' ? undefined : caches,

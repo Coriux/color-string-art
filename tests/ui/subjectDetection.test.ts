@@ -51,6 +51,7 @@ describe('subjectModel', () => {
       'https://huggingface.co/studioludens/birefnet-lite-512/resolve/962e67969ec6acec9c19fab76acee4f5e22e990c/onnx/model_fp16.onnx',
     )
     expect(subjectModel.bytes).toBe(98484532)
+    expect(subjectModel.sha256).toBe('eff9216bb2f9d3f023d9c2b7196845a7485739ab1f231593633e4d2344ffc516')
   })
 })
 
