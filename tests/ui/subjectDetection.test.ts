@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   SubjectDetectionError,
   classifyDetectionError,
+  currentSupportEnvironment,
   detectSubject,
   isSubjectModelCached,
   removeSubjectModel,
@@ -64,6 +65,22 @@ describe('segmentationSupport', () => {
     expect(segmentationSupport({ ...desktop, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148' })).toEqual({ supported: false, reason: 'mobile' })
     expect(segmentationSupport({ ...desktop, userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Mobile Safari' })).toEqual({ supported: false, reason: 'mobile' })
     expect(segmentationSupport({ ...desktop, mobile: true })).toEqual({ supported: false, reason: 'mobile' })
+  })
+
+  it('declines an iPad that identifies as a Mac but keeps Macs without a touchscreen', () => {
+    const safari = { ...desktop, deviceMemory: undefined, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15' }
+    expect(segmentationSupport({ ...safari, maxTouchPoints: 5 })).toEqual({ supported: false, reason: 'mobile' })
+    expect(segmentationSupport({ ...safari, maxTouchPoints: 0 })).toEqual({ supported: true })
+  })
+
+  it('keeps Windows computers with a touchscreen', () => {
+    expect(segmentationSupport({ ...desktop, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140', maxTouchPoints: 10 })).toEqual({ supported: true })
+  })
+
+  it('reads the touch points of the current device', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 })
+    expect(currentSupportEnvironment().maxTouchPoints).toBe(5)
+    vi.unstubAllGlobals()
   })
 
   it('declines devices with little memory', () => {

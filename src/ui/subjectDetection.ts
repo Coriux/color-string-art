@@ -49,6 +49,7 @@ export interface SupportEnvironment {
   userAgent: string
   deviceMemory?: number
   mobile?: boolean
+  maxTouchPoints?: number
   hasWorker: boolean
   hasCaches: boolean
   hasWebAssembly: boolean
@@ -70,15 +71,18 @@ export const currentSupportEnvironment = (): SupportEnvironment => {
     userAgent: navigator.userAgent,
     deviceMemory: hints.deviceMemory,
     mobile: hints.userAgentData?.mobile,
+    maxTouchPoints: navigator.maxTouchPoints,
     hasWorker: typeof Worker !== 'undefined',
     hasCaches: typeof caches !== 'undefined',
     hasWebAssembly: typeof WebAssembly !== 'undefined',
   }
 }
 
+const isTouchMac = ({ userAgent, maxTouchPoints }: SupportEnvironment): boolean => /Macintosh/i.test(userAgent) && (maxTouchPoints ?? 0) > 1
+
 export function segmentationSupport(environment: SupportEnvironment = currentSupportEnvironment()): SupportVerdict {
   if (!environment.hasWorker || !environment.hasCaches || !environment.hasWebAssembly) return { supported: false, reason: 'browser' }
-  if (environment.mobile === true || mobileUserAgent.test(environment.userAgent)) return { supported: false, reason: 'mobile' }
+  if (environment.mobile === true || mobileUserAgent.test(environment.userAgent) || isTouchMac(environment)) return { supported: false, reason: 'mobile' }
   if (environment.deviceMemory !== undefined && environment.deviceMemory < minimumDeviceMemoryGb) return { supported: false, reason: 'memory' }
   return { supported: true }
 }
