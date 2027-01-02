@@ -4,6 +4,9 @@ import type { ErrorMetric, FrameConfig, LayerSequence, Rgb } from './types.ts'
 
 export type { ErrorMetric }
 
+const oklabChromaWeight = 5
+const oklabChromaScale = Math.sqrt(oklabChromaWeight)
+
 export function threadCoverageFor(frame: FrameConfig, resolution: number): number {
   const pixelSizeMm = frame.hoopDiameterMm / resolution
   return Math.min(1, frame.threadDiameterMm / pixelSizeMm)
@@ -75,8 +78,8 @@ export class LayerStack {
       if (metric === 'oklab') {
         linearRgbToOklabInto(this.labScratch, target[base], target[base + 1], target[base + 2])
         this.targetComparable[base] = this.labScratch[0]
-        this.targetComparable[base + 1] = this.labScratch[1]
-        this.targetComparable[base + 2] = this.labScratch[2]
+        this.targetComparable[base + 1] = this.labScratch[1] * oklabChromaScale
+        this.targetComparable[base + 2] = this.labScratch[2] * oklabChromaScale
       } else {
         this.targetComparable[base] = target[base]
         this.targetComparable[base + 1] = target[base + 1]
@@ -180,8 +183,8 @@ export class LayerStack {
     if (this.metric === 'oklab') {
       linearRgbToOklabInto(this.labScratch, red, green, blue)
       first = this.labScratch[0]
-      second = this.labScratch[1]
-      third = this.labScratch[2]
+      second = this.labScratch[1] * oklabChromaScale
+      third = this.labScratch[2] * oklabChromaScale
     }
     const d0 = first - this.targetComparable[base]
     const d1 = second - this.targetComparable[base + 1]

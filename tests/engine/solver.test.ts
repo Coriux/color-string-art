@@ -194,3 +194,16 @@ test('solver coverage matches the coverage recomputed from its sequences', () =>
   expect(result.meanCoverage).toBeGreaterThan(0.02)
   expect(result.meanCoverage).toBeCloseTo(meanCoverageOf(result.sequences, frame, weights), 4)
 })
+
+test('a black thread on a colored target lays the same lines regardless of how color differences are weighted', () => {
+  const target = new Float32Array(resolution * resolution * 3)
+  for (let y = 0; y < resolution; y++) {
+    for (let x = 0; x < resolution; x++) {
+      const value = 0.05 + 0.9 * (x / resolution) * (y / resolution)
+      target.set([value, value * 0.6, value * 0.2], (y * resolution + x) * 3)
+    }
+  }
+  const result = solve(baseInput({ target, metric: 'oklab', totalBudgetMeters: 15 }))
+  const { start, steps } = result.sequences[0]
+  expect([start.pin, ...steps.map((step) => step.pin)]).toEqual([6, 50, 5, 49, 4, 47, 2, 49, 6, 51, 4, 46, 3, 51, 8, 49, 7, 50, 4, 52, 5, 48, 1, 45, 5, 51, 2])
+})

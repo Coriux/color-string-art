@@ -149,3 +149,15 @@ test('a 45° segment darkens the stack as much as a horizontal segment of the sa
   expect(diagonal / horizontal).toBeGreaterThan(0.97)
   expect(diagonal / horizontal).toBeLessThan(1.03)
 })
+
+test('on a light saturated orange target an orange thread gains more than a black thread (oklab)', () => {
+  const lightOrange: Rgb = [1, 0.55, 0.25]
+  const orangeThread: Rgb = [1, 0.3, 0.02]
+  const target = new Float32Array(pixelCount * 3)
+  for (let pixel = 0; pixel < pixelCount; pixel++) target.set(lightOrange, pixel * 3)
+  const stack = makeStack([orangeThread, black], 'oklab', target, 0.14)
+  const segment = rowSegment(8)
+  const orangeGain = stack.gainForSegment(0, segment, resolution, 1)
+  const blackGain = stack.gainForSegment(1, segment, resolution, 1)
+  expect(orangeGain).toBeGreaterThan(blackGain)
+})
