@@ -1,7 +1,8 @@
-import { solve } from '../engine/solver.ts'
-import type { SolveInput, SolveProgress, SolveResult } from '../engine/solver.ts'
+import { runSolveRequest } from '../engine/solveRequest.ts'
+import type { SolveRequest } from '../engine/solveRequest.ts'
+import type { SolveProgress, SolveResult } from '../engine/solver.ts'
 
-export type WorkerRequest = { type: 'start'; input: SolveInput } | { type: 'cancel' }
+export type WorkerRequest = { type: 'start'; request: SolveRequest } | { type: 'cancel' }
 
 export type WorkerResponse =
   | { type: 'progress'; progress: SolveProgress }
@@ -15,15 +16,15 @@ function respond(message: WorkerResponse): void {
 }
 
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
-  const request = event.data
-  if (request.type === 'cancel') {
+  const message = event.data
+  if (message.type === 'cancel') {
     cancelRequested = true
     return
   }
   cancelRequested = false
   try {
-    const result = solve(
-      request.input,
+    const result = runSolveRequest(
+      message.request,
       (progress) => respond({ type: 'progress', progress }),
       () => cancelRequested,
     )

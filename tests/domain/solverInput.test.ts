@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { solverTarget, solverWeights } from '../../src/domain/solverInput.ts'
+import { solveRequestFor, solverTarget, solverWeights } from '../../src/domain/solverInput.ts'
+import { withEngine } from '../../src/domain/project.ts'
+import { createProject } from '../../src/ui/projectFile.ts'
+import { hexToLinearRgb } from '../../src/engine/color.ts'
 import { neutralAdjustments } from '../../src/domain/imageAdjustments.ts'
 import { srgbToLinear } from '../../src/engine/color.ts'
 import type { Project } from '../../src/domain/project.ts'
@@ -32,5 +35,44 @@ describe('solverWeights', () => {
 
   it('turns normal weights into unimportant in focus mode', () => {
     expect(Array.from(solverWeights(weights, { ...baseProject, focusMode: true }))).toEqual([0, 0.25, 4])
+  })
+})
+
+describe('solveRequestFor', () => {
+  const project = {
+    ...createProject('Test', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
+    threads: [
+      { id: 'a', name: 'Red', hex: '#ff0000' },
+      { id: 'b', name: 'Navy', hex: '#1B2A6B' },
+    ],
+    layerBudgetMeters: [undefined, 300],
+    metric: 'linearRgb' as const,
+    totalBudgetMeters: 1500,
+  }
+  const target = new Float32Array(3)
+  const solverWeightsInput = new Float32Array(1)
+
+  it('builds a layered request from the palette, metric and budgets', () => {
+    expect(solveRequestFor(project, target, solverWeightsInput)).toEqual({
+      engine: 'layered',
+      input: {
+        frame: project.frame,
+        layerColors: project.threads.map((thread) => hexToLinearRgb(thread.hex)),
+        background: hexToLinearRgb(project.background),
+        target,
+        weights: solverWeightsInput,
+        metric: 'linearRgb',
+        totalBudgetMeters: 1500,
+        layerBudgetMeters: [undefined, 300],
+      },
+    })
+  })
+
+  it('builds a classic request with the frame, target and thread target only', () => {
+    const classic = withEngine(project, 'classic')
+    expect(solveRequestFor(classic, target, solverWeightsInput)).toEqual({
+      engine: 'classic',
+      input: { frame: project.frame, target, targetResolution: project.frame.simResolution, weights: solverWeightsInput, totalBudgetMeters: 1500 },
+    })
   })
 })

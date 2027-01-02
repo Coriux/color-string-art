@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ComputeStep } from '../../src/ui/ComputeStep.tsx'
 import { createProject } from '../../src/ui/projectFile.ts'
-import { hashSequences, withNewResult, withThreadLength } from '../../src/domain/project.ts'
+import { hashSequences, withEngine, withNewResult, withThreadLength } from '../../src/domain/project.ts'
 import type { Project } from '../../src/domain/project.ts'
 import type { SolveResult } from '../../src/engine/solver.ts'
 import type { LayerSequence } from '../../src/engine/types.ts'
@@ -141,6 +141,43 @@ describe('ComputeStep', () => {
     expect(screen.getByText(/^Physical light mixing blends thread colors/)).toBeTruthy()
     fireEvent.change(select, { target: { value: 'linearRgb' } })
     expect(onProjectChange).toHaveBeenLastCalledWith(expect.objectContaining({ metric: 'linearRgb' }))
+  })
+})
+
+describe('ComputeStep in classic mode', () => {
+  const classicProject = () => ({ ...withEngine(buildProject(false), 'classic'), result: undefined })
+
+  it('starts the classic solver with the thread target', () => {
+    const project = classicProject()
+    renderStep(project)
+    fireEvent.click(screen.getByRole('button', { name: 'Start computation' }))
+    expect(startSolve.mock.calls[0][0]).toMatchObject({ engine: 'classic', input: { frame: project.frame, totalBudgetMeters: 2000 } })
+  })
+
+  it('starts the layered solver for color projects', () => {
+    renderStep({ ...buildProject(false), result: undefined })
+    fireEvent.click(screen.getByRole('button', { name: 'Start computation' }))
+    expect(startSolve.mock.calls[0][0]).toMatchObject({ engine: 'layered', input: { metric: 'oklab', totalBudgetMeters: 2000 } })
+  })
+
+  it('names the classic mode in the summary and hides color matching and color budgets', () => {
+    renderStep(classicProject())
+    expect(screen.getByText('Mode: Classic black & white')).toBeTruthy()
+    expect(screen.queryByLabelText('Color matching')).toBeNull()
+    expect(screen.queryByLabelText('Maximum Black (m, optional)')).toBeNull()
+    expect(screen.getByLabelText('Thread target (m)')).toBeTruthy()
+    expect(screen.getByText(/^The classic algorithm always lays the full thread target/)).toBeTruthy()
+  })
+
+  it('asks for a recompute after switching the mode', () => {
+    const solved = withNewResult({ ...buildProject(false), threads: [{ id: 'schwarz', name: 'Black', hex: '#151515' }] }, { sequences, linesPerLayer: [1], metersPerLayer: [1], meanCoverage: 0.5, lineOrder: [0], stoppedBecause: 'budget' })
+    renderStep(withEngine(solved, 'classic'))
+    expect(screen.getByText('Colors, background, mode or rim changed – please recompute.')).toBeTruthy()
+  })
+
+  it('names the layered mode for color projects', () => {
+    renderStep(buildProject(false))
+    expect(screen.getByText('Mode: Color (layered)')).toBeTruthy()
   })
 })
 

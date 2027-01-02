@@ -4,7 +4,8 @@ import { meanCoverageOf } from '../engine/layerStack.ts'
 import { renderPreview } from '../engine/preview.ts'
 import type { SolveProgress, SolveResult } from '../engine/solver.ts'
 import type { ErrorMetric, FrameConfig, LayerSequence, Thread } from '../engine/types.ts'
-import { hasSecondaryInputChanged, hasSpinProgress, isResultCurrent, resultFrame, withNewResult, withThreadLength } from '../domain/project.ts'
+import { hasSecondaryInputChanged, hasSpinProgress, isResultCurrent, projectEngine, resultFrame, withNewResult, withThreadLength } from '../domain/project.ts'
+import { solveRequestFor } from '../domain/solverInput.ts'
 import type { Project } from '../domain/project.ts'
 import { truncateResult } from '../domain/threadLength.ts'
 import type { FullSolve } from '../domain/threadLength.ts'
@@ -42,6 +43,16 @@ const lengthConfirmText =
 const legacyLengthText = 'Recompute once to change the thread length afterwards without a new computation.'
 
 const beforeComputeText = 'Computes up to the thread target (see Advanced). Afterwards you can shorten the thread without recomputing.'
+
+const modeTexts = {
+  layered: 'Mode: Color (layered)',
+  classic: 'Mode: Classic black & white',
+}
+
+const targetHints = {
+  layered: 'The computation lays about this much thread and stops earlier only if more thread would not improve the picture.',
+  classic: 'The classic algorithm always lays the full thread target.',
+}
 
 const metricTexts = {
   oklab: 'Perceptual compares colors the way the eye judges differences; it keeps dark areas and contrast crisp.',
@@ -193,16 +204,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
     setProgress(null)
     try {
       const run = startSolve(
-        {
-          frame: project.frame,
-          layerColors: project.threads.map((thread) => hexToLinearRgb(thread.hex)),
-          background: hexToLinearRgb(project.background),
-          target,
-          weights,
-          metric: project.metric,
-          totalBudgetMeters: project.totalBudgetMeters,
-          layerBudgetMeters: project.threads.map((_, layer) => project.layerBudgetMeters[layer]),
-        },
+        solveRequestFor(project, target, weights),
         (next) => {
           setProgress(next)
           scheduleLiveDraw(next)
@@ -237,6 +239,8 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
     else handleApplyLength(Infinity)
   }
 
+  const engine = projectEngine(project)
+  const isClassic = engine === 'classic'
   const shown = draft ?? result
   const totalLines = shown ? sum(shown.linesPerLayer) : 0
   const totalMeters = shown ? sum(shown.metersPerLayer) : 0
@@ -294,6 +298,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
           </div>
         )}
         {isResultShown && fullSolve === undefined && <p className="hint-text">{legacyLengthText}</p>}
+        <p className="stat-line">{modeTexts[engine]}</p>
         <div className="button-row">
           <button
             type="button"
@@ -320,7 +325,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
         )}
         {result && !isRunning && !resultIsCurrent && (
           <p role="alert" className="banner banner-warning">
-            Colors, background or rim changed – please recompute.
+            Colors, background, mode or rim changed – please recompute.
           </p>
         )}
         {result && !isRunning && resultIsCurrent && secondaryInputChanged && (
@@ -347,33 +352,37 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
                 onChange={(event) => handleTotalBudgetChange(event.target.value)}
               />
             </label>
-            <p className="hint-text">The computation lays about this much thread and stops earlier only if more thread would not improve the picture.</p>
-            {project.threads.map((thread, index) => (
-              <label key={thread.id}>
-                <span>Maximum {thread.name} (m, optional)</span>
-                <input
-                  type="number"
-                  min={1}
-                  step="any"
-                  defaultValue={project.layerBudgetMeters[index] ?? ''}
-                  disabled={isRunning}
-                  onChange={(event) => handleLayerBudgetChange(index, event.target.value)}
-                />
-              </label>
-            ))}
-            <label>
-              <span>Color matching</span>
-              <select
-                value={project.metric}
-                disabled={isRunning}
-                onChange={(event) => handleMetricChange(event.target.value as ErrorMetric)}
-              >
-                <option value="oklab">Perceptual (recommended)</option>
-                <option value="linearRgb">Physical light mixing</option>
-              </select>
-            </label>
-            <p className="hint-text">{metricTexts.oklab}</p>
-            <p className="hint-text">{metricTexts.linearRgb}</p>
+            <p className="hint-text">{targetHints[engine]}</p>
+            {!isClassic && (
+              <>
+                {project.threads.map((thread, index) => (
+                  <label key={thread.id}>
+                    <span>Maximum {thread.name} (m, optional)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      step="any"
+                      defaultValue={project.layerBudgetMeters[index] ?? ''}
+                      disabled={isRunning}
+                      onChange={(event) => handleLayerBudgetChange(index, event.target.value)}
+                    />
+                  </label>
+                ))}
+                <label>
+                  <span>Color matching</span>
+                  <select
+                    value={project.metric}
+                    disabled={isRunning}
+                    onChange={(event) => handleMetricChange(event.target.value as ErrorMetric)}
+                  >
+                    <option value="oklab">Perceptual (recommended)</option>
+                    <option value="linearRgb">Physical light mixing</option>
+                  </select>
+                </label>
+                <p className="hint-text">{metricTexts.oklab}</p>
+                <p className="hint-text">{metricTexts.linearRgb}</p>
+              </>
+            )}
           </div>
         </details>
       </div>

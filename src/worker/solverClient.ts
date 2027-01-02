@@ -1,4 +1,5 @@
-import type { SolveInput, SolveProgress, SolveResult } from '../engine/solver.ts'
+import type { SolveProgress, SolveResult } from '../engine/solver.ts'
+import type { SolveRequest } from '../engine/solveRequest.ts'
 import type { WorkerRequest, WorkerResponse } from './solverWorker.ts'
 
 export class SolveCancelledError extends Error {
@@ -9,7 +10,7 @@ export class SolveCancelledError extends Error {
 }
 
 export function startSolve(
-  input: SolveInput,
+  solveRequest: SolveRequest,
   onProgress: (progress: SolveProgress) => void,
 ): { result: Promise<SolveResult>; cancel(): void } {
   const worker = new Worker(new URL('./solverWorker.ts', import.meta.url), { type: 'module' })
@@ -31,7 +32,7 @@ export function startSolve(
       reject(new Error(event.message))
     }
   })
-  const request: WorkerRequest = { type: 'start', input }
+  const request: WorkerRequest = { type: 'start', request: solveRequest }
   worker.postMessage(request)
   return {
     result,
