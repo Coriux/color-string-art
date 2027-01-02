@@ -170,15 +170,21 @@ Ziel: den Look der alten Yoda-Vorlage (grauer Hintergrund, weiche dunkle Kontur,
 - Schalter an → beim ersten Mal Nachfrage „Download subject detection (98 MB, once)?“. Danach Fortschrittsbalken, „Finding subject…“, dann die Regler.
 - Voreinstellungen: Portrait, Animal, Painting. Einzeln überschreibbar: Hintergrundgrau (0–255, Standard 108), Kontur (0–100 %), lokaler Kontrast (0–100), Glättung (Off/Light/Strong = 0/1/2 bilaterale Durchgänge).
 - „Correct subject“: Pinsel mit Add/Remove auf dem Rohbild (Hintergrund abgedunkelt), z. B. für einen Ast, Stock oder eine fehlende Pfote.
-- „Mark subject as important“ (Standard an): Motiv plus ein schmaler Saum für die Kontur bekommen im Wichtigkeits-Pinsel Gewicht 4 (wichtig). Der Fokusmodus wird dabei nicht eingeschaltet; ist er an, gelten wie bisher alle normalen Pixel als 0,25. Ausschalten setzt das Motiv wieder auf normal, eigene Pinselstriche außerhalb bleiben.
+- „Mark subject as important“ (Standard an): Motiv plus ein schmaler Saum für die Kontur bekommen im Wichtigkeits-Pinsel Gewicht 4 (wichtig). Der Fokusmodus wird dabei nicht eingeschaltet; ist er an, gelten wie bisher alle normalen Pixel als 0,25. Die Markierung wird nur neu gesetzt, wenn sich Maske, Ausschnitt oder Schalter ändern, nie durch das Öffnen eines Projekts. Von Hand gemalte Striche (Important, Unimportant, Eraser) bleiben dabei immer erhalten, auch im Motiv. Bereiche, die aus dem Motiv fallen, und das Ausschalten verlieren nur die automatische Markierung. „Reset all“ im Pinsel löscht Striche und Markierung bis zur nächsten Änderung.
 - „Detect again“, „Remove downloaded model (98 MB)“ und „About subject detection“ (Quellen, Lizenzen).
 - PNG mit echter Transparenz: Der Alphakanal wird vor dem Einfärben auf Weiß als Motivmaske übernommen, kein Download nötig (auch auf dem Handy).
+- „Detect again“ behält Einstellungen und Pinselkorrekturen, die während des Laufs gemacht werden; frühere Korrekturen ersetzt die neue Maske.
+- Schalter an, aber noch kein Motiv (z. B. Projekt während der ersten Erkennung verlassen): In Adjust, Brush, Colors und Compute steht ein Hinweis, dass das Originalfoto verwendet wird, mit „Detect subject“ und „Switch off portrait prep“.
+- Schlägt die Aufbereitung fehl, erscheint ein Hinweis mit „Try again“ und „Switch off portrait prep“.
+- Wird eine Erkennung fertig, während gerechnet wird, läuft die Berechnung weiter. Das Ergebnis trägt den Fingerabdruck der Eingaben beim Start und gilt danach als veraltet.
+- iPads, die sich als Mac ausgeben, werden an den Touchpunkten erkannt und wie ein Tablet behandelt.
 - Handy, Tablet oder Gerät mit < 4 GB Speicher (`navigator.deviceMemory`): klarer Hinweis statt Absturz, Schalter aus. Fehler (Speicher, Netz, Browser) erscheinen als Hinweis, der Schalter geht zurück auf aus.
 
 **Freistellung**
-- Modell: BiRefNet-lite (ZhengPeng7, MIT) als 512×512-ONNX-Export `studioludens/birefnet-lite-512`, `onnx/model_fp16.onnx`, Revision `962e67969ec6acec9c19fab76acee4f5e22e990c` fest in der URL, 98.484.532 Byte.
-- Läuft in einem eigenen Worker. `onnxruntime-web` (MIT) wird erst dort per dynamischem Import geladen: WebGPU, wenn der Browser einen Adapter liefert, sonst WASM mit einem Thread (GitHub Pages kann keine COOP/COEP-Header setzen). Die WASM-Dateien liefert der Vite-Build unter `/color-string-art/assets/` aus.
-- Download mit Fortschritt, Speicherung im Cache API (`csa-models-v1`, Schlüssel = gepinnte URL), vorher `navigator.storage.persist()`. Unvollständige Downloads werden verworfen.
+- Modell: BiRefNet-lite (ZhengPeng7, MIT) als 512×512-ONNX-Export `studioludens/birefnet-lite-512`, `onnx/model_fp16.onnx`, Revision `962e67969ec6acec9c19fab76acee4f5e22e990c` fest in der URL, 98.484.532 Byte, SHA-256 `eff9216bb2f9d3f023d9c2b7196845a7485739ab1f231593633e4d2344ffc516` (gleich der LFS-Angabe bei Hugging Face).
+- Läuft in einem eigenen Worker. `onnxruntime-web` (MIT) wird erst dort per dynamischem Import geladen: WebGPU, wenn der Browser einen Adapter mit `shader-f16` liefert, sonst WASM mit einem Thread (GitHub Pages kann keine COOP/COEP-Header setzen). Die WASM-Dateien liefert der Vite-Build unter `/color-string-art/assets/` aus.
+- Download mit Fortschritt, Speicherung im Cache API (`csa-models-v1`, Schlüssel = gepinnte URL), vorher `navigator.storage.persist()`. Unvollständige Downloads oder solche mit falscher Prüfsumme werden verworfen; auch das gespeicherte Modell wird vor jeder Nutzung geprüft und bei Abweichung neu geladen.
+- Scheitert die Erkennung mit WebGPU, wird sie einmal mit WASM wiederholt, mit dem schon geladenen Modell.
 - Ausgabe: Sigmoid, skaliert auf die Maskengröße (max. 1.024 px lange Seite, gleiche Proportionen wie das Quellbild).
 - Gemessen im Chrome auf dem M1 Pro: Download plus Erkennung beim ersten Mal ca. 15 s, danach 9–13 s (WebGPU und WASM).
 
@@ -192,6 +198,7 @@ Ziel: den Look der alten Yoda-Vorlage (grauer Hintergrund, weiche dunkle Kontur,
 
 **Projektdatei**
 - Neue optionale Felder: `subjectMaskPng` (Graustufen-PNG als Data-URL, am Quellbild ausgerichtet, nicht am Ausschnitt, damit ein neuer Ausschnitt kein neues Modell braucht) und `portraitPrep` (`enabled`, `preset`, `backgroundGray`, `outlineStrength`, `localContrast`, `smoothing`, `markSubjectImportant`). `parseProject` ergänzt fehlende Einstellungen (aus) und prüft Wertebereiche.
+- `paintedMaskPng` (welche Pixel von Hand gemalt wurden) und `subjectMarkKey` (Maske, Ausschnitt und Auflösung der gesetzten Markierung, leer = keine). Fehlen sie in älteren Projekten, gelten die gespeicherten Gewichte; alles, was von der erwarteten automatischen Markierung abweicht, zählt als gemalt. Ein „Important“-Strich innerhalb des Motivs ist dort nicht von der Markierung zu unterscheiden.
 - Sekundärer Fingerabdruck (R16): enthält die Vorbereitung nur, wenn sie aktiv ist (an und Maske vorhanden), dann mit Hash der Maske; `markSubjectImportant` zählt nicht direkt (wirkt über die Pinselmaske). Alte Projekte und ausgeschaltete Vorbereitung behalten ihren Fingerabdruck; jede Änderung an aktiver Vorbereitung oder Maske markiert das Ergebnis als veraltet.
 - Export/Import und IndexedDB speichern beide Felder mit; das Modell selbst liegt nur im Cache API.
 
