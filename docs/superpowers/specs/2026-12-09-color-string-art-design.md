@@ -199,3 +199,34 @@ Ziel: den Look der alten Yoda-Vorlage (grauer Hintergrund, weiche dunkle Kontur,
 - Handy-Unterstützung der Freistellung (vorerst nur Rechner).
 - Optional das schärfere 1.024-Modell (nur WebGPU, 115 MB).
 - Eigener Spiegel des Modells bei Hugging Face, falls das Fremd-Repo verschwindet.
+
+## 13. Klassik-Modus „Classic black & white“ (02.01.2027)
+
+Ziel: Chris' Algorithmus von 2019 (Yoda-Bild) als eigene Option in der App, exakt wie damals. Galerie-Runde 5 hat gezeigt: altes Skript plus Porträt-Vorbereitung liegt bei den meisten Motiven auf 5★, etwa gleichauf mit der korrigierten App.
+
+**Bedienung**
+- Schritt „Colors“, Karte „Mode“: „Color (layered)“ oder „Classic black & white“, darunter „Your 2019 algorithm: one black thread on a white board.“
+- Klassik: Faden fest Schwarz (`#151515`, Bibliothekseintrag „Black“), Hintergrund fest Weiß, beides nur angezeigt. Farbvorschlag, bunter Vorschlag und Bibliothek sind ausgeblendet. Zurück auf „Color“ stellt Palette, Hintergrund und Farbbudgets von vorher wieder her (gemerkt in `layeredPalette`).
+- Schritt „Compute“ zeigt „Mode: Classic black & white“ bzw. „Mode: Color (layered)“. Unter „Advanced“ bleibt nur das Fadenziel (Hinweis: der Klassik-Lauf legt immer das volle Ziel); Farbabgleich und Budgets je Farbe sind im Klassik-Modus ausgeblendet.
+- Pinsel (Wichtigkeit) und Fokusmodus wirken im Klassik-Modus nicht auf die Linienwahl, nur auf die Deckungskennzahl. Das entspricht dem Original.
+
+**Algorithmus (`src/engine/classic.ts`)**
+- Eingang: das vorbereitete Ziel (Ausschnitt, Anpassungen, Porträt-Vorbereitung) in linearem RGB bei der Simulationsauflösung, bilinear auf 500 px gebracht (so wie damals 500 px zu 288 Pins), je Kanal zurück nach sRGB-Byte, Grau mit den OpenCV-Gewichten (Festkomma 4899/9617/1868 ≫ 14). Außerhalb des Kreises weiß.
+- Pins wie im Original: Radius 500/2 − 0,5, Koordinaten abgerundet, Pin 0 auf 3 Uhr, im Uhrzeigersinn.
+- Je Schritt alle Ziel-Pins mit Versatz `minPinGap` … `Pins − minPinGap − 1` prüfen (kleine Asymmetrie wie im Original), die letzten 20 gewählten Pins sind gesperrt. Bewertung = Summe des Rest-Dunkels über `d = int(Länge)` gleichmäßig verteilte Abtastpunkte (doppelte Punkte zählen doppelt, dadurch winkelrichtig), Gewinner = erster Höchstwert.
+- Danach je berührtem Pixel (einmal) 15 von 255 abziehen, Rest ohne Begrenzung (darf negativ werden). Start an Pin 0.
+- Ende: am Fadenziel des Projekts, gemessen mit der App-Fadenlänge (Kontaktpunkte am Nagel plus halber Umschlag); kein „kein Gewinn“-Stopp. Sicherheitsgrenze 20.000 Linien („Line limit reached“). Bei 2 km sind es je nach Motiv ca. 3.600–3.900 Linien.
+- Laufzeit im Worker unter 1 s für 2 km (M1 Pro, Node); Fortschritt alle 50 Linien, abbrechbar wie der Farb-Solver.
+
+**Pins und Wickelrichtung**
+- Bei Pinzahlen, die durch 4 teilbar sind, rechnet der Kern exakt in der Original-Geometrie; App-Pin = (Klassik-Pin + Pins/4) mod Pins (288 Pins: Klassik 0 = App 72 auf 3 Uhr). Sonst startet die Klassik-Geometrie bei 12 Uhr und App-Pin = Klassik-Pin.
+- Jeder Schritt wird im Uhrzeigersinn gewickelt („cw“). Die Vorschau zeichnet dieselben Sehnen wie das Klassik-Raster (Test: ≥ 99 % der Klassik-Pixel liegen höchstens 2 px neben einer Vorschau-Linie; Abweichung durch Nagelradius und Pixelraster, < 2,5 mm).
+- Ergebnis ist ein normales Ein-Faden-Ergebnis (`lineOrder` nur 0), daher funktionieren Längen-Schieberegler, Spann-Modus, Fortschritt und Archiv unverändert.
+
+**Projektdatei**
+- Neues optionales Feld `engine: 'layered' | 'classic'` (fehlend = layered) und `layeredPalette` (Palette, Hintergrund, Budgets vor dem Wechsel). Export/Import und IndexedDB speichern beides.
+- Fingerabdruck des Ergebnisses (R16-Logik): enthält `engine` nur bei „classic“. Alte Projekte behalten ihren Fingerabdruck; ein Wechsel des Modus markiert das Ergebnis als veraltet („Colors, background, mode or rim changed – please recompute.“).
+
+**Goldener Test**
+- `tests/fixtures/classic-synthetic.png` ist ein synthetisches Graustufenbild (500 px, Verlauf, Scheibe mit zwei hellen Punkten, Ring, schräger Balken, Schachbrett unten), erzeugt mit numpy. `classic-synthetic-expected.json` ist die Ausgabe des unveränderten Original-Skripts (Python 3.12, numpy 2.6, OpenCV 5.1) auf diesem Bild: 3.501 Pins. Der Test verlangt Gleichheit Pin für Pin.
+- Das Original-Skript und das Yoda-Bild sind privat und liegen nicht im Repo.

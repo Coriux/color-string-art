@@ -21,6 +21,10 @@ npm run dev
 - New projects use perceptual color matching (OKLab) and aim at 2 km of thread. The run stops at the target, or earlier if no line improves the picture. Physical light mixing (linear RGB) and the thread target stay adjustable under Advanced; the thread can be shortened afterwards without recomputing.
 - In the OKLab error, color differences count five times (`ΔL² + 5 · (Δa² + Δb²)`), so light, saturated areas get colored thread instead of black. Black and gray palettes on white are unaffected.
 
+## Classic black & white
+
+The Colors step offers "Classic black & white" next to the layered color mode: the original 2019 algorithm with one black thread on a white board. It works on the prepared photo in gray (crop, adjustments and portrait prep still apply) at 500 px, picks each next pin by the largest remaining darkness summed along the line, subtracts a fixed amount per line, blocks the last 20 pins and lays thread up to the thread target. The result is a normal single-thread sequence (clockwise wraps), so the length slider, String mode and progress work as usual. A golden test checks the engine pin for pin against the original script on a synthetic image (`tests/fixtures/classic-synthetic*`).
+
 ## Specification
 
 [docs/superpowers/specs/2026-12-09-color-string-art-design.md](docs/superpowers/specs/2026-12-09-color-string-art-design.md)

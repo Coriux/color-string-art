@@ -15,6 +15,8 @@ import type { ClassicSolveInput } from '../../src/engine/classic.ts'
 import { srgbToLinear } from '../../src/engine/color.ts'
 import { contactPoint, countThreadsPerLayer, pinCenter, segmentLengthMm } from '../../src/engine/geometry.ts'
 import type { FrameConfig, LayerSequence } from '../../src/engine/types.ts'
+import { announce, buildSpinSteps } from '../../src/domain/spinSteps.ts'
+import { defaultPinNumbering } from '../../src/domain/pinNumbering.ts'
 
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
 
@@ -234,5 +236,19 @@ describe('solveClassic', () => {
     }
     expect(classicPixels).toBeGreaterThan(1000)
     expect(coveredPixels / classicPixels).toBeGreaterThan(0.99)
+  })
+})
+
+describe('classic result in String mode', () => {
+  it('announces the mapped app pins clockwise, starting at three o\'clock for 288 pins', () => {
+    const frame = frameWith(288)
+    const result = solveClassic(classicInput({ frame, weights: new Float32Array(400 * 400).fill(1), totalBudgetMeters: 20 }))
+    const spinSteps = buildSpinSteps(result.sequences, [{ id: 'schwarz', name: 'Black', hex: '#151515' }], defaultPinNumbering, 288)
+    expect(announce(spinSteps[0], 'long')).toBe('Black. Start at pin 72.')
+    const wraps = spinSteps.slice(1)
+    expect(wraps.length).toBe(result.sequences[0].steps.length)
+    wraps.forEach((step, index) => {
+      expect(announce(step, 'long')).toBe(`${result.sequences[0].steps[index].pin}, clockwise`)
+    })
   })
 })
