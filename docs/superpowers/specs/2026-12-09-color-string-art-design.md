@@ -216,7 +216,7 @@ Ziel: Chris' Algorithmus von 2019 (Yoda-Bild) als eigene Option in der App, exak
 - Je Schritt alle Ziel-Pins mit Versatz `minPinGap` … `Pins − minPinGap − 1` prüfen (kleine Asymmetrie wie im Original), die letzten 20 gewählten Pins sind gesperrt. Bewertung = Summe des Rest-Dunkels über `d = int(Länge)` gleichmäßig verteilte Abtastpunkte (doppelte Punkte zählen doppelt, dadurch winkelrichtig), Gewinner = erster Höchstwert.
 - Danach je berührtem Pixel (einmal) 15 von 255 abziehen, Rest ohne Begrenzung (darf negativ werden). Start an Pin 0.
 - Ende: am Fadenziel des Projekts, gemessen mit der App-Fadenlänge (Kontaktpunkte am Nagel plus halber Umschlag); kein „kein Gewinn“-Stopp. Sicherheitsgrenze 20.000 Linien („Line limit reached“). Bei 2 km sind es je nach Motiv ca. 3.600–3.900 Linien.
-- Laufzeit im Worker unter 1 s für 2 km (M1 Pro, Node); Fortschritt alle 50 Linien, abbrechbar wie der Farb-Solver.
+- Laufzeit 1–2 s für 2 km (Node, Pearl Earring und Eisvogel); Fortschritt alle 50 Linien, abbrechbar wie der Farb-Solver.
 
 **Pins und Wickelrichtung**
 - Bei Pinzahlen, die durch 4 teilbar sind, rechnet der Kern exakt in der Original-Geometrie; App-Pin = (Klassik-Pin + Pins/4) mod Pins (288 Pins: Klassik 0 = App 72 auf 3 Uhr). Sonst startet die Klassik-Geometrie bei 12 Uhr und App-Pin = Klassik-Pin.
