@@ -12,6 +12,12 @@ export interface SolveInput {
   metric: ErrorMetric
   totalBudgetMeters?: number
   layerBudgetMeters?: (number | undefined)[]
+  resumeFrom?: ResumeLines
+}
+
+export interface ResumeLines {
+  sequences: LayerSequence[]
+  lineOrder: number[]
 }
 
 export interface SolveProgress {
@@ -92,8 +98,9 @@ export function solve(
     return bestPin
   }
 
+  const resumeFrom = input.resumeFrom
   const sequences: LayerSequence[] = layerColors.map((_, layer) => ({
-    start: { pin: chooseStartPin(layer), direction: 'cw' },
+    start: resumeFrom?.sequences[layer]?.start ?? { pin: chooseStartPin(layer), direction: 'cw' },
     steps: [],
   }))
   const previousPins = new Array<number>(layerCount).fill(-1)
@@ -165,6 +172,28 @@ export function solve(
     }
   }
 
+  function applyStep(layer: number, step: StringStep, lengthMeters: number) {
+    const current = currentStep(layer)
+    const [departX, departY] = contactPoint(current.pin, current.direction, 'depart', frame, resolution)
+    const [arriveX, arriveY] = contactPoint(step.pin, step.direction, 'arrive', frame, resolution)
+    const count = rasterizeSegment(departX, departY, arriveX, arriveY, resolution, raster)
+    stack.applySegment(layer, raster, count, segmentLengthFactor(departX, departY, arriveX, arriveY))
+    previousPins[layer] = current.pin
+    sequences[layer].steps.push(step)
+    lineOrder.push(layer)
+    metersPerLayer[layer] += lengthMeters
+    totalMeters += lengthMeters
+    lines++
+  }
+
+  if (resumeFrom !== undefined) {
+    const replayed = new Array<number>(layerCount).fill(0)
+    for (const layer of resumeFrom.lineOrder) {
+      const step = resumeFrom.sequences[layer].steps[replayed[layer]++]
+      applyStep(layer, step, segmentLengthMm(currentStep(layer), step, frame) / 1000)
+    }
+  }
+
   const totalBudget = input.totalBudgetMeters
 
   for (;;) {
@@ -185,18 +214,7 @@ export function solve(
       return finish('budget')
     }
 
-    const { layer, step } = winner
-    const current = currentStep(layer)
-    const [departX, departY] = contactPoint(current.pin, current.direction, 'depart', frame, resolution)
-    const [arriveX, arriveY] = contactPoint(step.pin, step.direction, 'arrive', frame, resolution)
-    const count = rasterizeSegment(departX, departY, arriveX, arriveY, resolution, raster)
-    stack.applySegment(layer, raster, count, segmentLengthFactor(departX, departY, arriveX, arriveY))
-    previousPins[layer] = current.pin
-    sequences[layer].steps.push(step)
-    lineOrder.push(layer)
-    metersPerLayer[layer] += winner.lengthMeters
-    totalMeters += winner.lengthMeters
-    lines++
+    applyStep(winner.layer, winner.step, winner.lengthMeters)
     if (lines % PROGRESS_INTERVAL === 0) onProgress?.(snapshot())
   }
 }

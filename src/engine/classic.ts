@@ -1,7 +1,7 @@
 import { linearToSrgb } from './color.ts'
 import { segmentLengthMm } from './geometry.ts'
 import { meanCoverageOf } from './layerStack.ts'
-import type { SolveProgress, SolveResult } from './solver.ts'
+import type { ResumeLines, SolveProgress, SolveResult } from './solver.ts'
 import type { FrameConfig, LayerSequence, StringStep } from './types.ts'
 
 export interface ClassicSettings {
@@ -23,6 +23,7 @@ export const classicDefaults: ClassicSettings = {
 export interface ClassicSolver {
   readonly pin: number
   nextPin(): number
+  applyPin(nextPin: number): void
 }
 
 function linspaceFloored(start: number, stop: number, count: number): Float64Array {
@@ -96,14 +97,29 @@ function buildLineCache(coords: [number, number][], size: number, minDistance: n
   return { starts, lengths, pixels }
 }
 
-export function createClassicSolver(gray: Uint8Array, size: number, settings: ClassicSettings): ClassicSolver {
+export function createClassicSolver(gray: Uint8Array, size: number, settings: ClassicSettings, startPin = 0): ClassicSolver {
   const { pinCount, minDistance, lineWeight, recentPinBlock } = settings
   const masked = whitenOutsideCircle(gray, size)
   const { starts, lengths, pixels } = buildLineCache(classicPinCoords(size, pinCount, settings.firstPinAngle), size, minDistance)
   const error = new Int32Array(size * size)
   for (let index = 0; index < error.length; index++) error[index] = 0xff - masked[index]
   const recentPins: number[] = []
-  let pin = 0
+  let pin = startPin
+
+  function applyPin(nextPin: number) {
+    const key = nextPin * pinCount + pin
+    const start = starts[key]
+    const end = start + lengths[key]
+    let previousPixel = -1
+    for (let index = start; index < end; index++) {
+      const pixel = pixels[index]
+      if (pixel !== previousPixel) error[pixel] -= lineWeight
+      previousPixel = pixel
+    }
+    recentPins.push(nextPin)
+    if (recentPins.length > recentPinBlock) recentPins.shift()
+    pin = nextPin
+  }
 
   function nextPin(): number {
     let bestError = -Infinity
@@ -122,18 +138,7 @@ export function createClassicSolver(gray: Uint8Array, size: number, settings: Cl
       }
     }
     if (bestPin < 0) return -1
-    const key = bestPin * pinCount + pin
-    const start = starts[key]
-    const end = start + lengths[key]
-    let previousPixel = -1
-    for (let index = start; index < end; index++) {
-      const pixel = pixels[index]
-      if (pixel !== previousPixel) error[pixel] -= lineWeight
-      previousPixel = pixel
-    }
-    recentPins.push(bestPin)
-    if (recentPins.length > recentPinBlock) recentPins.shift()
-    pin = bestPin
+    applyPin(bestPin)
     return bestPin
   }
 
@@ -142,6 +147,7 @@ export function createClassicSolver(gray: Uint8Array, size: number, settings: Cl
       return pin
     },
     nextPin,
+    applyPin,
   }
 }
 
@@ -151,6 +157,7 @@ export const classicLineLimit = 20000
 export interface ClassicLayout {
   firstPinAngle: number
   toAppPin: (classicPin: number) => number
+  toClassicPin: (appPin: number) => number
 }
 
 export function classicLayout(pinCount: number): ClassicLayout {
@@ -158,6 +165,7 @@ export function classicLayout(pinCount: number): ClassicLayout {
   return {
     firstPinAngle: shift > 0 ? 0 : -Math.PI / 2,
     toAppPin: (classicPin) => (classicPin + shift) % pinCount,
+    toClassicPin: (appPin) => (appPin - shift + pinCount) % pinCount,
   }
 }
 
@@ -206,6 +214,7 @@ export interface ClassicSolveInput {
   weights: Float32Array
   totalBudgetMeters?: number
   maxLines?: number
+  resumeFrom?: ResumeLines
 }
 
 const PROGRESS_INTERVAL = 50
@@ -218,17 +227,23 @@ export function solveClassic(
 ): SolveResult {
   const { frame } = input
   const layout = classicLayout(frame.pinCount)
-  const solver = createClassicSolver(classicGrayFromTarget(input.target, input.targetResolution, classicResolution), classicResolution, {
-    ...classicDefaults,
-    pinCount: frame.pinCount,
-    minDistance: frame.minPinGap,
-    firstPinAngle: layout.firstPinAngle,
-  })
+  const resumed = input.resumeFrom?.sequences[0]
+  const solver = createClassicSolver(
+    classicGrayFromTarget(input.target, input.targetResolution, classicResolution),
+    classicResolution,
+    { ...classicDefaults, pinCount: frame.pinCount, minDistance: frame.minPinGap, firstPinAngle: layout.firstPinAngle },
+    resumed === undefined ? 0 : layout.toClassicPin(resumed.start.pin),
+  )
   const budget = input.totalBudgetMeters ?? Infinity
   const maxLines = input.maxLines ?? classicLineLimit
-  const start: StringStep = { pin: layout.toAppPin(solver.pin), direction: WRAP_DIRECTION }
+  const start: StringStep = resumed?.start ?? { pin: layout.toAppPin(solver.pin), direction: WRAP_DIRECTION }
   const steps: StringStep[] = []
   let meters = 0
+  for (const step of resumed?.steps ?? []) {
+    meters += segmentLengthMm(steps.length === 0 ? start : steps[steps.length - 1], step, frame) / 1000
+    solver.applyPin(layout.toClassicPin(step.pin))
+    steps.push(step)
+  }
 
   const snapshot = (): SolveProgress => ({ lines: steps.length, metersPerLayer: [meters], sequences: [{ start, steps: steps.slice() }] })
 
