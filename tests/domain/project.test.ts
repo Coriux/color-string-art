@@ -16,7 +16,9 @@ import {
   isPortraitPrepActive,
   isResultCurrent,
   parseProject,
+  projectChromaWeight,
   projectEngine,
+  projectVividColors,
   resultInputFingerprint,
   withEngine,
   activeLines,
@@ -25,6 +27,7 @@ import {
   serializeProject,
   withNewResult,
   withThreadLength,
+  withVividColors,
   type Project,
 } from '../../src/domain/project.ts'
 
@@ -81,7 +84,7 @@ const buildProject = (): Project => ({
   layerBudgetMeters: [100, undefined, 50],
   adjustments: { ...neutralAdjustments },
   focusMode: false,
-  colorfulPalette: false,
+  vividColors: false,
   portraitPrep: { ...defaultPortraitPrep },
   engine: 'layered',
   result: {
@@ -139,14 +142,22 @@ describe('parseProject validation', () => {
     expect(parsed.focusMode).toBe(true)
   })
 
-  it('defaults a missing colorful palette switch to off and keeps a stored one', () => {
-    const { colorfulPalette: _colorfulPalette, ...rest } = buildProject()
-    expect(parseProject(JSON.stringify(rest)).colorfulPalette).toBe(false)
-    expect(parseWith({ colorfulPalette: true }).colorfulPalette).toBe(true)
+  it('defaults a missing vivid colors switch to off and keeps a stored one', () => {
+    const { vividColors: _vividColors, ...rest } = buildProject()
+    expect(parseProject(JSON.stringify(rest)).vividColors).toBe(false)
+    expect(parseWith({ vividColors: true, adjustmentsEnabledBeforeVivid: false })).toMatchObject({ vividColors: true, adjustmentsEnabledBeforeVivid: false })
   })
 
-  it('rejects an invalid colorful palette switch with an English error', () => {
-    expect(() => parseWith({ colorfulPalette: 'yes' })).toThrow('Invalid project file: colorfulPalette is missing or invalid.')
+  it('rejects invalid vivid colors fields with an English error', () => {
+    expect(() => parseWith({ vividColors: 'yes' })).toThrow('Invalid project file: vividColors is missing or invalid.')
+    expect(() => parseWith({ adjustmentsEnabledBeforeVivid: 1 })).toThrow('Invalid project file: adjustmentsEnabledBeforeVivid is missing or invalid.')
+  })
+
+  it('loads projects with the former colorful suggestion switch with vivid colors off and drops the old field', () => {
+    const { vividColors: _vividColors, ...rest } = buildProject()
+    const parsed = parseProject(JSON.stringify({ ...rest, colorfulPalette: true }))
+    expect(parsed.vividColors).toBe(false)
+    expect(parsed).not.toHaveProperty('colorfulPalette')
   })
 
   it('rejects invalid adjustments and focus mode with English errors', () => {
@@ -724,5 +735,85 @@ describe('extending the thread', () => {
   it('adds the extra meters to the thread length in use', () => {
     const project = { ...solvedTwoLayers(), result: { ...solvedTwoLayers().result!, metersPerLayer: [1200.4, 799.3] } }
     expect(extendedTarget(project, 500)).toBe(2500)
+  })
+})
+
+describe('vivid colors', () => {
+  const adjusted = (changes: Partial<NonNullable<Project['adjustments']>>): Project => ({ ...buildProject(), adjustments: { ...neutralAdjustments, ...changes } })
+
+  it('is off for projects without the field', () => {
+    const { vividColors: _vividColors, ...rest } = buildProject()
+    expect(projectVividColors(rest)).toBe(false)
+  })
+
+  it('switching on raises a neutral saturation to +100 and enables the adjustments', () => {
+    const vivid = withVividColors(adjusted({ whitePoint: 90 }), true)
+    expect(vivid.vividColors).toBe(true)
+    expect(vivid.adjustments).toEqual({ ...neutralAdjustments, whitePoint: 90, enabled: true, saturation: 100 })
+  })
+
+  it.each([false, true])('switching off again restores saturation 0 and adjustments enabled = %s', (enabled) => {
+    const project = adjusted({ enabled })
+    expect(withVividColors(withVividColors(project, true), false)).toEqual(project)
+  })
+
+  it('works for old projects without stored adjustments', () => {
+    const { adjustments: _adjustments, ...rest } = buildProject()
+    const vivid = withVividColors(rest, true)
+    expect(vivid.adjustments).toEqual({ ...neutralAdjustments, enabled: true, saturation: 100 })
+    expect(withVividColors(vivid, false).adjustments).toEqual(neutralAdjustments)
+  })
+
+  it.each([40, -30, 100])('leaves a saturation of %i chosen by the user alone in both directions', (saturation) => {
+    const project = adjusted({ enabled: true, saturation })
+    const vivid = withVividColors(project, true)
+    expect(vivid.adjustments).toEqual(project.adjustments)
+    expect(withVividColors(vivid, false).adjustments).toEqual(project.adjustments)
+  })
+
+  it('keeps a saturation that was changed while vivid colors were on', () => {
+    const vivid = withVividColors(adjusted({}), true)
+    const edited = { ...vivid, adjustments: { ...vivid.adjustments!, saturation: 60 } }
+    const off = withVividColors(edited, false)
+    expect(off.adjustments).toEqual(edited.adjustments)
+    expect(off.adjustmentsEnabledBeforeVivid).toBeUndefined()
+  })
+
+  it('does not enable adjustments again that were switched off while vivid colors were on', () => {
+    const vivid = withVividColors(adjusted({ enabled: true }), true)
+    const off = withVividColors({ ...vivid, adjustments: { ...vivid.adjustments!, enabled: false } }, false)
+    expect(off.adjustments).toEqual(neutralAdjustments)
+  })
+
+  it('does nothing when the switch already has that state', () => {
+    const vivid = withVividColors(adjusted({}), true)
+    expect(withVividColors(vivid, true)).toBe(vivid)
+  })
+
+  it('survives a save and load round trip including the state to restore', () => {
+    const project = adjusted({})
+    const loaded = parseProject(serializeProject(withVividColors(project, true)))
+    expect(withVividColors(loaded, false)).toEqual(project)
+  })
+
+  it('uses color weight 15 only for layered OKLab projects with vivid colors', () => {
+    const vivid = { ...buildProject(), vividColors: true }
+    expect(projectChromaWeight(vivid)).toBe(15)
+    expect(projectChromaWeight(buildProject())).toBeUndefined()
+    expect(projectChromaWeight({ ...vivid, metric: 'linearRgb' })).toBeUndefined()
+    expect(projectChromaWeight({ ...vivid, engine: 'classic' })).toBeUndefined()
+  })
+
+  it('marks results as outdated after toggling, in both directions', () => {
+    const plain = withNewResult(buildProject(), buildSolveResult(sequencesB))
+    const vivid = withNewResult({ ...buildProject(), vividColors: true }, buildSolveResult(sequencesB))
+    expect(hasSecondaryInputChanged(vivid)).toBe(false)
+    expect(hasSecondaryInputChanged({ ...plain, vividColors: true })).toBe(true)
+    expect(hasSecondaryInputChanged({ ...vivid, vividColors: false })).toBe(true)
+  })
+
+  it('keeps the fingerprint of projects without vivid colors', () => {
+    const { vividColors: _vividColors, ...rest } = buildProject()
+    expect(secondaryInputFingerprint(buildProject())).toBe(secondaryInputFingerprint(rest))
   })
 })
