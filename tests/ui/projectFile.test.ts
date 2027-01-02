@@ -36,3 +36,10 @@ describe('downloadProject', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:test')
   })
 })
+
+describe('createProject', () => {
+  it('starts new projects with perceptual color matching', () => {
+    const project = createProject('New', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
+    expect(project.metric).toBe('oklab')
+  })
+})

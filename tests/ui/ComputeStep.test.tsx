@@ -89,7 +89,7 @@ describe('ComputeStep', () => {
     const { unmount } = renderStep(project)
     expect(screen.queryByText(/changed since this result was computed/)).toBeNull()
     unmount()
-    renderStep({ ...project, metric: 'oklab' })
+    renderStep({ ...project, metric: 'linearRgb' })
     expect(screen.getByText('Crop, adjustments, mask, focus mode, metric or budgets changed since this result was computed – recompute to apply.')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Recompute' }) as HTMLButtonElement).disabled).toBe(false)
   })
@@ -125,13 +125,13 @@ describe('ComputeStep', () => {
     render(<ComputeStep project={project} target={new Float32Array(0)} weights={new Float32Array(0)} onProjectChange={onProjectChange} onRunningChange={vi.fn()} />)
     const select = screen.getByLabelText('Color matching') as HTMLSelectElement
     expect(Array.from(select.options).map((option) => [option.value, option.textContent])).toEqual([
-      ['linearRgb', 'Physical light mixing (recommended)'],
-      ['oklab', 'Perceptual (experimental)'],
+      ['oklab', 'Perceptual (recommended)'],
+      ['linearRgb', 'Physical light mixing'],
     ])
-    expect(screen.getByText(/^Physical light mixing blends thread colors/)).toBeTruthy()
     expect(screen.getByText(/^Perceptual compares colors/)).toBeTruthy()
-    fireEvent.change(select, { target: { value: 'oklab' } })
-    expect(onProjectChange).toHaveBeenLastCalledWith(expect.objectContaining({ metric: 'oklab' }))
+    expect(screen.getByText(/^Physical light mixing blends thread colors/)).toBeTruthy()
+    fireEvent.change(select, { target: { value: 'linearRgb' } })
+    expect(onProjectChange).toHaveBeenLastCalledWith(expect.objectContaining({ metric: 'linearRgb' }))
   })
 })
 

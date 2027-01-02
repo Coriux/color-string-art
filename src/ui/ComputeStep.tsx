@@ -43,8 +43,8 @@ const legacyLengthText = 'Recompute once to change the thread length afterwards 
 const beforeComputeText = 'Computes up to the maximum thread length (see Advanced). Afterwards you can shorten the thread without recomputing.'
 
 const metricTexts = {
-  linearRgb: 'Physical light mixing blends thread colors the way light mixes when you look at the finished piece from a distance.',
-  oklab: 'Perceptual compares colors the way the eye judges differences; it can bring out contrast but mixes colors less faithfully.',
+  oklab: 'Perceptual compares colors the way the eye judges differences; it keeps dark areas and contrast crisp.',
+  linearRgb: 'Physical light mixing blends thread colors the way light mixes when you look at the finished piece from a distance; results tend to look foggier.',
 }
 
 const staleSecondaryInputsText = 'Crop, adjustments, mask, focus mode, metric or budgets changed since this result was computed – recompute to apply.'
@@ -367,12 +367,12 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
                 disabled={isRunning}
                 onChange={(event) => handleMetricChange(event.target.value as ErrorMetric)}
               >
-                <option value="linearRgb">Physical light mixing (recommended)</option>
-                <option value="oklab">Perceptual (experimental)</option>
+                <option value="oklab">Perceptual (recommended)</option>
+                <option value="linearRgb">Physical light mixing</option>
               </select>
             </label>
-            <p className="hint-text">{metricTexts.linearRgb}</p>
             <p className="hint-text">{metricTexts.oklab}</p>
+            <p className="hint-text">{metricTexts.linearRgb}</p>
           </div>
         </details>
       </div>
