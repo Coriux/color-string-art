@@ -95,7 +95,7 @@ export function circleWeights(resolution: number): Float32Array {
 }
 
 export function applyBrush(
-  weights: Float32Array,
+  weights: Float32Array | Uint8Array,
   resolution: number,
   cx: number,
   cy: number,
@@ -147,33 +147,3 @@ export function effectiveWeights(weights: Float32Array, focusMode: boolean): Flo
 }
 
 export const hasImportantWeight = (weights: Float32Array): boolean => weights.includes(importantWeight)
-
-const subjectCoverageThreshold = 0.5
-const subjectSeamShare = 0.015
-
-function dilatedSubjectRegion(coverage: Float32Array, resolution: number): Uint8Array {
-  const radius = Math.max(1, Math.round(subjectSeamShare * resolution))
-  const offsets: [number, number][] = []
-  for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) if (dx * dx + dy * dy <= radius * radius) offsets.push([dx, dy])
-  const region = new Uint8Array(coverage.length)
-  for (let y = 0; y < resolution; y++) {
-    for (let x = 0; x < resolution; x++) {
-      if (coverage[y * resolution + x] < subjectCoverageThreshold) continue
-      for (const [dx, dy] of offsets) {
-        const sampleX = x + dx
-        const sampleY = y + dy
-        if (sampleX >= 0 && sampleX < resolution && sampleY >= 0 && sampleY < resolution) region[sampleY * resolution + sampleX] = 1
-      }
-    }
-  }
-  return region
-}
-
-export function withSubjectImportance(weights: Float32Array, coverage: Float32Array, resolution: number, markImportant: boolean): Float32Array {
-  const region = dilatedSubjectRegion(coverage, resolution)
-  return weights.map((weight, index) => {
-    if (region[index] === 0 || weight === excludedWeight) return weight
-    if (markImportant) return importantWeight
-    return weight === importantWeight ? normalWeight : weight
-  })
-}

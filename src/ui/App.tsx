@@ -16,7 +16,8 @@ import { PaletteStep } from './PaletteStep.tsx'
 import { RimSetup } from './RimSetup.tsx'
 import { SpinPanel } from './SpinPanel.tsx'
 import { StartScreen } from './StartScreen.tsx'
-import { computeTarget, createProject, defaultFrame, downloadProject, fileNameWithoutExtension, loadProjectData } from './projectFile.ts'
+import { adoptSubjectMark, mergePainted } from '../domain/subjectImportance.ts'
+import { computeTarget, createProject, defaultFrame, downloadProject, encodePaintedPng, fileNameWithoutExtension, loadProjectData } from './projectFile.ts'
 import type { LoadedProjectData } from './projectFile.ts'
 import { encodeWeightsPng } from './weightsPng.ts'
 import { encodeMaskPng } from './maskPng.ts'
@@ -153,14 +154,26 @@ export default function App() {
     setStep(next)
   }
 
-  const handleWeightsChange = useCallback(
-    (weights: Float32Array) => {
+  const updateWeights = useCallback(
+    (weights: Float32Array, painted: Uint8Array, changes: Partial<Project> = {}) => {
       const current = openRef.current
       if (!current?.data) return
-      const project = { ...current.project, weightsPng: encodeWeightsPng(weights, current.project.frame.simResolution) }
-      replaceOpen({ project, data: { ...current.data, weights } })
+      const resolution = current.project.frame.simResolution
+      const project = { ...current.project, ...changes, weightsPng: encodeWeightsPng(weights, resolution), paintedMaskPng: encodePaintedPng(painted, resolution) }
+      replaceOpen({ project, data: { ...current.data, weights, painted } })
     },
     [replaceOpen],
+  )
+
+  const handleBrushChange = useCallback(
+    (weights: Float32Array, stroke: Uint8Array | null) => updateWeights(weights, mergePainted(openRef.current?.data?.painted, stroke, weights.length)),
+    [updateWeights],
+  )
+
+  const handleSubjectMarkChange = useCallback(
+    (weights: Float32Array, subjectMarkKey: string) =>
+      updateWeights(weights, mergePainted(openRef.current?.data?.painted, new Uint8Array(weights.length), weights.length), { subjectMarkKey }),
+    [updateWeights],
   )
 
   const handlePortraitPrepChange = useCallback((portraitPrep: PortraitPrepSettings) => commitProject({ portraitPrep }, false), [commitProject])
@@ -181,7 +194,7 @@ export default function App() {
     data: open?.data,
     onSettingsChange: handlePortraitPrepChange,
     onMaskChange: handleSubjectMaskChange,
-    onWeightsChange: handleWeightsChange,
+    onSubjectMarkChange: handleSubjectMarkChange,
   })
 
   const handleThreadsChange = (threads: Thread[]) => {
@@ -207,7 +220,7 @@ export default function App() {
       if (!project) throw new Error('The project was not found.')
       const data = await loadProjectData(project)
       cropRef.current = project.crop
-      replaceOpen({ project, data })
+      replaceOpen({ project: adoptSubjectMark(project), data })
       setStep('brush')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'The project could not be opened.')
@@ -354,7 +367,7 @@ export default function App() {
           resolution={project.frame.simResolution}
           initialWeights={data.weights}
           focusMode={focusMode}
-          onWeightsChange={handleWeightsChange}
+          onWeightsChange={handleBrushChange}
           onFocusModeChange={(next) => commitProject({ focusMode: next }, false)}
         />
       )}

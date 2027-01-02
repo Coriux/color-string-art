@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { usePortraitPrep } from '../../src/ui/usePortraitPrep.ts'
 import { createProject } from '../../src/ui/projectFile.ts'
 import { defaultPortraitPrep } from '../../src/domain/portraitPrep.ts'
+import { subjectMarkKeyOf } from '../../src/domain/subjectImportance.ts'
 import type { Project } from '../../src/domain/project.ts'
 import type { LoadedProjectData } from '../../src/ui/projectFile.ts'
 
@@ -17,36 +18,110 @@ afterEach(() => {
 })
 
 const resolution = 400
-const coverage = new Float32Array(resolution * resolution).fill(1)
+const center = 200 * resolution + 200
+const rightSide = 200 * resolution + 390
 
-const buildProject = (backgroundGray: number): Project => ({
-  ...createProject('Cat', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,', 'data:image/png;base64,MASK'),
+const buildProject = (changes: Partial<Project> = {}): Project => ({
+  ...createProject('Cat', 'data:image/png;base64,', { left: 0, top: 0, size: 2 }, 'data:image/png;base64,', 'data:image/png;base64,MASK'),
   id: 'cat',
-  portraitPrep: { ...defaultPortraitPrep, enabled: true, backgroundGray },
+  portraitPrep: { ...defaultPortraitPrep, enabled: true },
+  ...changes,
 })
 
-const data = (weights: Float32Array): LoadedProjectData => ({
-  image: { width: 1, height: 1, rgba: new Uint8ClampedArray(4) },
+const fullMask = { width: 2, height: 2, values: new Uint8ClampedArray([255, 255, 255, 255]) }
+const leftMask = { width: 2, height: 2, values: new Uint8ClampedArray([255, 0, 255, 0]) }
+
+const buildData = (weights: Float32Array, changes: Partial<LoadedProjectData> = {}): LoadedProjectData => ({
+  image: { width: 2, height: 2, rgba: new Uint8ClampedArray(16) },
   weights,
   target: new Float32Array(resolution * resolution * 3),
-  subjectMask: { width: 1, height: 1, values: new Uint8ClampedArray([255]) },
+  subjectMask: fullMask,
+  ...changes,
 })
 
+const evenWeights = (value: number) => new Float32Array(resolution * resolution).fill(value)
+const settle = (ms = 250) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)))
+
+interface HookProps {
+  project: Project
+  data: LoadedProjectData
+}
+
+const renderPrep = (initialProps: HookProps) => {
+  const onSubjectMarkChange = vi.fn()
+  const rendered = renderHook(
+    (props: HookProps) => usePortraitPrep({ ...props, onSettingsChange: vi.fn(), onMaskChange: vi.fn(), onSubjectMarkChange }),
+    { initialProps },
+  )
+  return { ...rendered, onSubjectMarkChange }
+}
+
+const resolvePrep = () => prepClientMock.run.mockImplementation(async () => ({ target: new Float32Array(3) }))
+
 describe('usePortraitPrep subject importance', () => {
-  it('marks the subject once and keeps later brush edits when only the look changes', async () => {
-    prepClientMock.run.mockImplementation(async () => ({ target: new Float32Array(3), coverage: coverage.slice() }))
-    const onWeightsChange = vi.fn()
-    const initialWeights = new Float32Array(resolution * resolution).fill(1)
-    const { rerender } = renderHook((props: { project: Project; data: LoadedProjectData }) =>
-      usePortraitPrep({ ...props, onSettingsChange: vi.fn(), onMaskChange: vi.fn(), onWeightsChange }),
-    { initialProps: { project: buildProject(108), data: data(initialWeights) } })
-    await waitFor(() => expect(onWeightsChange).toHaveBeenCalledTimes(1))
-    const edited = (onWeightsChange.mock.calls[0][0] as Float32Array).slice()
-    edited[200 * resolution + 200] = 0.25
-    rerender({ project: buildProject(108), data: data(edited) })
-    rerender({ project: buildProject(90), data: data(edited) })
-    await waitFor(() => expect(prepClientMock.run).toHaveBeenCalledTimes(2))
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
-    expect(onWeightsChange).toHaveBeenCalledTimes(1)
+  it('marks a newly detected subject once and ignores later changes of the look', async () => {
+    resolvePrep()
+    const project = buildProject()
+    const { rerender, onSubjectMarkChange } = renderPrep({ project, data: buildData(evenWeights(1)) })
+    expect(onSubjectMarkChange).toHaveBeenCalledTimes(1)
+    const [marked, key] = onSubjectMarkChange.mock.calls[0] as [Float32Array, string]
+    expect(marked[center]).toBe(4)
+    expect(key).toBe(subjectMarkKeyOf(project))
+    rerender({ project: { ...project, subjectMarkKey: key }, data: buildData(marked) })
+    rerender({ project: { ...project, subjectMarkKey: key, portraitPrep: { ...project.portraitPrep!, backgroundGray: 90 } }, data: buildData(marked) })
+    await settle()
+    expect(onSubjectMarkChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the saved importance brush alone when a project is opened', async () => {
+    resolvePrep()
+    const saved = evenWeights(4)
+    saved[center] = 0.25
+    const project = buildProject()
+    const { onSubjectMarkChange } = renderPrep({ project: { ...project, subjectMarkKey: subjectMarkKeyOf(project) }, data: buildData(saved) })
+    await settle()
+    expect(prepClientMock.run).toHaveBeenCalledTimes(1)
+    expect(onSubjectMarkChange).not.toHaveBeenCalled()
+  })
+
+  it('unmarks an area that left the subject and keeps painted strokes there', () => {
+    resolvePrep()
+    const before = buildProject()
+    const weights = evenWeights(4)
+    const painted = new Uint8Array(weights.length)
+    painted[rightSide - 5] = 1
+    weights[center] = 0.25
+    painted[center] = 1
+    const { onSubjectMarkChange } = renderPrep({
+      project: { ...before, subjectMarkKey: subjectMarkKeyOf(before), subjectMaskPng: 'data:image/png;base64,LEFT' },
+      data: buildData(weights, { subjectMask: leftMask, painted }),
+    })
+    const next = onSubjectMarkChange.mock.calls[0][0] as Float32Array
+    expect(next[rightSide]).toBe(1)
+    expect(next[rightSide - 5]).toBe(4)
+    expect(next[center]).toBe(0.25)
+    expect(next[200 * resolution + 10]).toBe(4)
+  })
+
+  it('clears the automatic mark when the switch goes off', () => {
+    resolvePrep()
+    const before = buildProject()
+    const off = { ...before, subjectMarkKey: subjectMarkKeyOf(before), portraitPrep: { ...before.portraitPrep!, markSubjectImportant: false } }
+    const { onSubjectMarkChange } = renderPrep({ project: off, data: buildData(evenWeights(4)) })
+    const [next, key] = onSubjectMarkChange.mock.calls[0] as [Float32Array, string]
+    expect(next[center]).toBe(1)
+    expect(key).toBe('')
+  })
+})
+
+describe('usePortraitPrep preparation', () => {
+  it('does not prepare again when only the importance brush or the name changes', async () => {
+    resolvePrep()
+    const project = { ...buildProject(), subjectMarkKey: subjectMarkKeyOf(buildProject()) }
+    const { rerender, result } = renderPrep({ project, data: buildData(evenWeights(4)) })
+    await waitFor(() => expect(result.current.isPreparing).toBe(false))
+    rerender({ project: { ...project, name: 'Kitten' }, data: buildData(evenWeights(1)) })
+    await settle()
+    expect(prepClientMock.run).toHaveBeenCalledTimes(1)
   })
 })

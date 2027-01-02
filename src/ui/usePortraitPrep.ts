@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { withSubjectImportance } from '../domain/imageInput.ts'
 import { hashText, isPortraitPrepActive, projectPortraitPrep } from '../domain/project.ts'
 import type { Project } from '../domain/project.ts'
 import type { PortraitPrepSettings } from '../domain/portraitPrep.ts'
-import type { PreparedTarget } from '../domain/preparedTarget.ts'
+import type { CachedPrepRequest, PreparedTarget } from '../domain/preparedTarget.ts'
+import { subjectImportanceRegion, subjectMarkKeyOf, withSubjectMark } from '../domain/subjectImportance.ts'
 import { subjectShare } from '../domain/subjectMask.ts'
 import type { GrayImage } from '../domain/subjectMask.ts'
 import { createPrepClient } from '../worker/prepClient.ts'
@@ -26,7 +26,7 @@ interface PortraitPrepOptions {
   data: LoadedProjectData | null | undefined
   onSettingsChange: (settings: PortraitPrepSettings) => void
   onMaskChange: (mask: GrayImage, maskPng: string, settings: PortraitPrepSettings) => void
-  onWeightsChange: (weights: Float32Array) => void
+  onSubjectMarkChange: (weights: Float32Array, subjectMarkKey: string) => void
 }
 
 export interface PortraitPrepState {
@@ -40,16 +40,13 @@ const prepDelayMs = 120
 const idleDetection: DetectionState = { status: 'idle' }
 const missingSubjectShare = 0.005
 
-const sameWeights = (first: Float32Array, second: Float32Array): boolean => first.length === second.length && first.every((value, index) => value === second[index])
-
-export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange, onWeightsChange }: PortraitPrepOptions): PortraitPrepState {
+export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange, onSubjectMarkChange }: PortraitPrepOptions): PortraitPrepState {
   const [detectionEntry, setDetectionEntry] = useState<{ projectId: string | undefined; state: DetectionState }>({ projectId: undefined, state: idleDetection })
   const [modelCached, setModelCached] = useState(false)
   const [prepared, setPrepared] = useState<({ key: string } & PreparedTarget) | null>(null)
   const clientRef = useRef<PrepClient | null>(null)
   const cancelDetectionRef = useRef<(() => void) | null>(null)
-  const weightsRef = useRef<Float32Array | undefined>(undefined)
-  const markedRef = useRef<{ key: string; coverage: Float32Array } | null>(null)
+  const prepInputRef = useRef<Omit<CachedPrepRequest, 'mask'> & { mask: GrayImage | undefined } | null>(null)
   const support = useMemo(() => segmentationSupport(), [])
 
   const projectId = project?.id
@@ -66,14 +63,14 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
     return JSON.stringify([sourceKey, project.crop, resolution, look])
   }, [isActive, project, settings, sourceKey, resolution])
   const current = prepared !== null && prepared.key === prepKey ? prepared : null
+  const isPrepared = current !== null
 
   useEffect(() => {
-    weightsRef.current = data?.weights
-  }, [data?.weights])
-
+    prepInputRef.current =
+      project && data && settings ? { sourceKey, image: data.image, mask: subjectMask, crop: project.crop, resolution, settings } : null
+  })
 
   useEffect(() => {
-    markedRef.current = null
     return () => cancelDetectionRef.current?.()
   }, [projectId])
 
@@ -98,12 +95,14 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
   )
 
   useEffect(() => {
-    if (!isActive || !project || !data || !subjectMask || !settings || prepKey === '') return
+    if (prepKey === '' || isPrepared) return
     let isCurrent = true
     const timer = window.setTimeout(() => {
+      const input = prepInputRef.current
+      if (!input?.mask) return
       clientRef.current ??= createPrepClient()
       clientRef.current
-        .run({ sourceKey, image: data.image, mask: subjectMask, crop: project.crop, resolution, settings })
+        .run({ ...input, mask: input.mask })
         .then((result) => {
           if (isCurrent && result) setPrepared({ key: prepKey, ...result })
         })
@@ -113,30 +112,15 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
       isCurrent = false
       window.clearTimeout(timer)
     }
-  }, [isActive, prepKey, project, data, subjectMask, settings, sourceKey, resolution])
-
-  const markImportant = isActive && settings?.markSubjectImportant === true
-  const coverage = current?.coverage
-  const cropKey = project ? JSON.stringify(project.crop) : ''
-  const coverageKey = `${sourceKey}|${cropKey}|${resolution}`
+  }, [prepKey, isPrepared])
 
   useEffect(() => {
-    const weights = weightsRef.current
-    if (!weights) return
-    if (markImportant && coverage) {
-      if (markedRef.current?.key === coverageKey) return
-      markedRef.current = { key: coverageKey, coverage }
-      const next = withSubjectImportance(weights, coverage, resolution, true)
-      if (!sameWeights(next, weights)) onWeightsChange(next)
-      return
-    }
-    const marked = markedRef.current
-    if (!markImportant && marked) {
-      markedRef.current = null
-      const next = withSubjectImportance(weights, marked.coverage, resolution, false)
-      if (!sameWeights(next, weights)) onWeightsChange(next)
-    }
-  }, [markImportant, coverage, coverageKey, resolution, onWeightsChange])
+    if (!project || !data) return
+    const markKey = subjectMask ? subjectMarkKeyOf(project) : ''
+    if (markKey === (project.subjectMarkKey ?? '')) return
+    const region = markKey !== '' && subjectMask ? subjectImportanceRegion(subjectMask, data.image.width, data.image.height, project.crop, resolution) : null
+    onSubjectMarkChange(withSubjectMark(data.weights, data.painted ?? new Uint8Array(data.weights.length), region), markKey)
+  }, [project, data, subjectMask, resolution, onSubjectMarkChange])
 
   const runDetection = useCallback(
     (nextSettings: PortraitPrepSettings) => {

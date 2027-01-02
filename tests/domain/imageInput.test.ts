@@ -8,7 +8,6 @@ import {
   effectiveWeights,
   grayToWeights,
   weightsToGray,
-  withSubjectImportance,
 } from '../../src/domain/imageInput.ts'
 
 describe('flattenOnWhite', () => {
@@ -169,38 +168,5 @@ describe('effectiveWeights', () => {
     const focused = effectiveWeights(circleWeights(resolution), true)
     expect(focused[0]).toBe(0)
     expect(focused[4 * resolution + 4]).toBe(0.25)
-  })
-})
-
-describe('withSubjectImportance', () => {
-  const resolution = 40
-  const discCoverage = (radius: number): Float32Array =>
-    Float32Array.from({ length: resolution * resolution }, (_, index) =>
-      Math.hypot((index % resolution) - 20, Math.floor(index / resolution) - 20) <= radius ? 1 : 0,
-    )
-
-  it('marks the subject and a thin seam around it as important', () => {
-    const weights = withSubjectImportance(circleWeights(resolution), discCoverage(8), resolution, true)
-    expect(weights[20 * resolution + 20]).toBe(4)
-    expect(weights[20 * resolution + 28]).toBe(4)
-    expect(weights[20 * resolution + 29]).toBe(4)
-    expect(weights[20 * resolution + 34]).toBe(1)
-    expect(weights[0]).toBe(0)
-  })
-
-  it('keeps excluded pixels excluded and does not mutate the input', () => {
-    const painted = circleWeights(resolution)
-    painted[20 * resolution + 20] = 0
-    const weights = withSubjectImportance(painted, discCoverage(8), resolution, true)
-    expect(weights[20 * resolution + 20]).toBe(0)
-    expect(painted[20 * resolution + 21]).toBe(1)
-  })
-
-  it('switching off resets the subject to normal and keeps important strokes elsewhere', () => {
-    const marked = withSubjectImportance(circleWeights(resolution), discCoverage(8), resolution, true)
-    marked[20 * resolution + 35] = 4
-    const weights = withSubjectImportance(marked, discCoverage(8), resolution, false)
-    expect(weights[20 * resolution + 20]).toBe(1)
-    expect(weights[20 * resolution + 35]).toBe(4)
   })
 })

@@ -72,3 +72,49 @@ describe('MaskBrush painting', () => {
     expect(weights[0]).toBe(0)
   })
 })
+
+describe('MaskBrush strokes', () => {
+  const center = 4 * resolution + 4
+  const buildBrush = (initialWeights: Float32Array, onWeightsChange: (weights: Float32Array, stroke: Uint8Array | null) => void) => (
+    <MaskBrush
+      target={new Float32Array(resolution * resolution * 3)}
+      resolution={resolution}
+      initialWeights={initialWeights}
+      focusMode={false}
+      onWeightsChange={onWeightsChange}
+      onFocusModeChange={vi.fn()}
+    />
+  )
+  const preparedCanvas = () => {
+    const canvas = document.querySelector('canvas') as HTMLCanvasElement
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 80, height: 80, right: 80, bottom: 80, x: 0, y: 0, toJSON: () => ({}) })
+    canvas.setPointerCapture = () => {}
+    return canvas
+  }
+
+  it('reports the touched pixels even where the weight did not change, and a reset as no stroke', () => {
+    const onWeightsChange = vi.fn()
+    render(buildBrush(circleWeights(resolution).fill(4), onWeightsChange))
+    const canvas = preparedCanvas()
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 45, clientY: 45, pointerId: 1 })
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    const stroke = onWeightsChange.mock.calls[0][1] as Uint8Array
+    expect(stroke[center]).toBe(1)
+    expect(stroke[0]).toBe(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Reset all' }))
+    expect(onWeightsChange.mock.calls[1][1]).toBeNull()
+  })
+
+  it('keeps a running stroke when new weights arrive from outside', () => {
+    const onWeightsChange = vi.fn()
+    const { rerender } = render(buildBrush(circleWeights(resolution), onWeightsChange))
+    const canvas = preparedCanvas()
+    fireEvent.click(screen.getByRole('button', { name: 'Unimportant' }))
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 45, clientY: 45, pointerId: 1 })
+    rerender(buildBrush(circleWeights(resolution).fill(4), onWeightsChange))
+    fireEvent.pointerUp(canvas, { pointerId: 1 })
+    const weights = onWeightsChange.mock.calls[0][0] as Float32Array
+    expect(weights[center]).toBe(0.25)
+    expect(weights[0]).toBe(4)
+  })
+})

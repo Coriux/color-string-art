@@ -66,6 +66,8 @@ export interface Project {
   colorfulPalette?: boolean
   subjectMaskPng?: string
   portraitPrep?: PortraitPrepSettings
+  paintedMaskPng?: string
+  subjectMarkKey?: string
   engine?: SolverEngine
   layeredPalette?: LayeredPalette
   result?: ProjectResult
@@ -414,6 +416,8 @@ export const parseProject = (json: string): Project => {
   const engine = validateEngine(fields.engine)
   const layeredPalette = validateLayeredPalette(fields.layeredPalette)
   requireField(fields.subjectMaskPng === undefined || isPngDataUrl(fields.subjectMaskPng), 'subjectMaskPng')
+  requireField(fields.paintedMaskPng === undefined || isPngDataUrl(fields.paintedMaskPng), 'paintedMaskPng')
+  requireField(fields.subjectMarkKey === undefined || typeof fields.subjectMarkKey === 'string', 'subjectMarkKey')
   const result = fields.result === undefined || fields.result === null ? undefined : validateResult(fields.result, false, 'result')
   const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, colorfulPalette, portraitPrep, engine, progressBySequencesHash, archivedResults }
   if (layeredPalette === undefined) delete project.layeredPalette

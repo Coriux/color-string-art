@@ -9,7 +9,7 @@ interface MaskBrushProps {
   resolution: number
   initialWeights?: Float32Array
   focusMode: boolean
-  onWeightsChange: (weights: Float32Array) => void
+  onWeightsChange: (weights: Float32Array, stroke: Uint8Array | null) => void
   onFocusModeChange: (focusMode: boolean) => void
 }
 
@@ -66,6 +66,7 @@ export function MaskBrush({ target, resolution, initialWeights, focusMode, onWei
   const [brushRadius, setBrushRadius] = useState(Math.max(2, Math.round(resolution / 20)))
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const weightsRef = useRef<Float32Array | null>(null)
+  const strokeRef = useRef<Uint8Array | null>(null)
   const baseRef = useRef<Uint8ClampedArray | null>(null)
   const focusModeRef = useRef(focusMode)
 
@@ -78,7 +79,12 @@ export function MaskBrush({ target, resolution, initialWeights, focusMode, onWei
 
   useEffect(() => {
     baseRef.current = targetToRgba(target, resolution)
-    weightsRef.current = initialWeights ? initialWeights.slice() : circleWeights(resolution)
+    const nextWeights = initialWeights ? initialWeights.slice() : circleWeights(resolution)
+    const previousWeights = weightsRef.current
+    strokeRef.current?.forEach((touched, index) => {
+      if (touched === 1 && previousWeights) nextWeights[index] = previousWeights[index]
+    })
+    weightsRef.current = nextWeights
     setHasImportant(hasImportantWeight(weightsRef.current))
     redraw()
   }, [target, resolution, initialWeights, redraw])
@@ -92,13 +98,18 @@ export function MaskBrush({ target, resolution, initialWeights, focusMode, onWei
     resolution,
     radius: brushRadius,
     paintAt(x, y) {
-      if (weightsRef.current) applyBrush(weightsRef.current, resolution, x, y, brushRadius, toolValue)
+      if (!weightsRef.current) return
+      strokeRef.current ??= new Uint8Array(weightsRef.current.length)
+      applyBrush(weightsRef.current, resolution, x, y, brushRadius, toolValue)
+      applyBrush(strokeRef.current, resolution, x, y, brushRadius, 1)
     },
     onStrokeChange: redraw,
     onStrokeEnd() {
-      if (!weightsRef.current) return
+      const stroke = strokeRef.current
+      strokeRef.current = null
+      if (!weightsRef.current || !stroke) return
       setHasImportant(hasImportantWeight(weightsRef.current))
-      onWeightsChange(weightsRef.current.slice())
+      onWeightsChange(weightsRef.current.slice(), stroke)
     },
   })
 
@@ -106,7 +117,7 @@ export function MaskBrush({ target, resolution, initialWeights, focusMode, onWei
     weightsRef.current = circleWeights(resolution)
     setHasImportant(false)
     redraw()
-    onWeightsChange(weightsRef.current.slice())
+    onWeightsChange(weightsRef.current.slice(), null)
   }
 
   const handleRadiusChange = (event: ChangeEvent<HTMLInputElement>) => {

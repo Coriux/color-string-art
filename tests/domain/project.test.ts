@@ -632,6 +632,22 @@ describe('portrait prep fields', () => {
     const solved = withNewResult({ ...buildProject(), subjectMaskPng: maskPng }, buildSolveResult(sequencesB))
     expect(hasSecondaryInputChanged({ ...solved, portraitPrep: activePrep })).toBe(true)
   })
+
+  it('keeps the recorded brush strokes and mark key, loads files without them and rejects broken ones', () => {
+    const png = 'data:image/png;base64,AAAA'
+    const project = { ...buildProject(), paintedMaskPng: png, subjectMarkKey: 'key' }
+    expect(parseProject(JSON.stringify(project))).toMatchObject({ paintedMaskPng: png, subjectMarkKey: 'key' })
+    const older = parseProject(JSON.stringify(buildProject()))
+    expect(older.paintedMaskPng).toBeUndefined()
+    expect(older.subjectMarkKey).toBeUndefined()
+    expect(() => parseProject(JSON.stringify({ ...project, paintedMaskPng: 'x' }))).toThrow(/paintedMaskPng/)
+    expect(() => parseProject(JSON.stringify({ ...project, subjectMarkKey: 4 }))).toThrow(/subjectMarkKey/)
+  })
+
+  it('does not mark a result as outdated because of the recorded strokes', () => {
+    const project = buildProject()
+    expect(secondaryInputFingerprint({ ...project, paintedMaskPng: 'data:image/png;base64,AAAA', subjectMarkKey: 'key' })).toBe(secondaryInputFingerprint(project))
+  })
 })
 
 describe('solver engine', () => {
