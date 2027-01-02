@@ -12,6 +12,13 @@ npm run dev
 - `npm test` runs the tests (Vitest)
 - `npm run build` creates the production build
 - `npm run render-fixture` renders the test fixture to `fixture-out/`
+- `npm run render-samples` recomputes the sample previews in `public/samples/previews/` with the current defaults
+
+## Engine defaults
+
+- One greedy step picks the best line over all colors; each color is one continuous thread.
+- Thread coverage per pixel follows the thread's length through that pixel (`1 − (1 − a)^n` with fractional `n`), so diagonal and axis-aligned threads darken equally. Solver, coverage figure and preview use the same model.
+- New projects use perceptual color matching (OKLab) and aim at 2 km of thread. The run stops at the target, or earlier if no line improves the picture. Physical light mixing (linear RGB) and the maximum length stay adjustable under Advanced; the thread can be shortened afterwards without recomputing.
 
 ## Specification
 

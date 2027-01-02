@@ -61,6 +61,7 @@ Referenz-Repos (nur Ideen, kein Code übernommen): `halfmonty/StringArtGenerator
 **Modell**
 - Simulationsraster ca. 400–600 px über den Kreis (Builder wählt nach Performance). Ein Faden deckt pro Pixel den Anteil `a = Fadenbreite / Pixelgröße` ab (bei 400 px ≈ 0,14).
 - Je Farbe `k` und Pixel eine Fadenzahl `n_k`; Deckung `c_k = 1 − (1 − a)^n_k`.
+- `n_k` zählt die Fadenlänge im Pixel, nicht nur die Berührung (seit 02.01.2027): Ein Faden trägt je berührtem Pixel `f = Länge / max(|dx|, |dy|)` bei (waagerecht/senkrecht 1, 45° √2), `n_k` ist daher gebrochen. Vorher galten schräge Fäden als bis zu 29 % zu hell, der Solver bevorzugte waagerechte/senkrechte Sehnen (Streifen, Geisterbilder). Solver, Deckungskennzahl und Vorschau rechnen identisch.
 - Ebenen-Reihenfolge = Spann-Reihenfolge. Default: hell → dunkel (dunkle Farben liegen oben). Chris kann sie ändern.
 - Komposition in linearem RGB über weißem Hintergrund: unten beginnend `C = C·(1 − c_k) + Farbe_k·c_k`.
 - Inkrementelle Bewertung einer Kandidatenlinie auf Ebene `k` (aus dem Spike, funktioniert):
@@ -70,6 +71,8 @@ Referenz-Repos (nur Ideen, kein Code übernommen): `halfmonty/StringArtGenerator
 - Je Farbe ein durchgehender Faden mit eigener aktueller Pin-Position.
 - Jeder Schritt: für jede Farbe alle gültigen Ziel-Pins bewerten (Mindestabstand Default 20 Pins, kein direktes Zurück), beste (Farbe, Linie) wählen, Simulation aktualisieren.
 - Abbruch, wenn keine Linie mehr Gewinn bringt oder Linien-/Meter-Budget erreicht.
+- Fehlerbewertung (seit 02.01.2027): Standard für neue Projekte ist OKLab (wahrnehmungsnah, Dunkles und Kontrast bleiben erhalten); lineares RGB bleibt unter „Advanced“ wählbar. Gespeicherte Projekte behalten ihre Metrik.
+- Fadenziel (seit 02.01.2027): neue Projekte rechnen bis 2 km Gesamtfaden (vorher 5 km). Der Lauf endet am Ziel oder früher, falls keine Linie mehr Gewinn bringt; danach lässt sich der Faden per Regler ohne Neuberechnung kürzen.
 
 **Lehren aus dem Spike (müssen umgesetzt werden)**
 - **Wahrnehmungsnähere Fehlerbewertung** als reines lineares RGB (Spike: Ergebnis zu blass, Orange kam kaum vor, Schwarz wurde als Allzweck-Abdunkler verbraucht). Ansatz z. B. Fehler in einem wahrnehmungsnahen Farbraum (OKLab o. ä.) oder vorab weichgezeichnete Vergleichsbasis. Konkrete Wahl: Builder, mit Vergleichsbildern belegt.
