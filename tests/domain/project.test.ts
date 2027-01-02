@@ -19,6 +19,8 @@ import {
   projectEngine,
   resultInputFingerprint,
   withEngine,
+  activeLines,
+  extendedTarget,
   secondaryInputFingerprint,
   serializeProject,
   withNewResult,
@@ -686,5 +688,41 @@ describe('solver engine', () => {
   it('rejects an invalid stored palette', () => {
     const classic = withEngine(buildProject(), 'classic')
     expect(() => parseProject(JSON.stringify({ ...classic, layeredPalette: { threads: 'x', background: '#FFFFFF' } }))).toThrow('layeredPalette')
+  })
+})
+
+describe('extending the thread', () => {
+  const full: LayerSequence[] = [
+    { start: { pin: 3, direction: 'cw' }, steps: [{ pin: 10, direction: 'ccw' }, { pin: 20, direction: 'cw' }, { pin: 30, direction: 'cw' }] },
+    { start: { pin: 7, direction: 'cw' }, steps: [{ pin: 40, direction: 'cw' }] },
+  ]
+  const solvedTwoLayers = () =>
+    withNewResult(
+      { ...buildProject(), threads: defaultThreadLibrary.slice(0, 2), layerBudgetMeters: [] },
+      { sequences: full, linesPerLayer: [3, 1], metersPerLayer: [1, 1], meanCoverage: 0.3, lineOrder: [0, 1, 0, 0], stoppedBecause: 'budget' },
+    )
+
+  it('uses the full result as resume lines', () => {
+    expect(activeLines(solvedTwoLayers().result!)).toEqual({ sequences: full, lineOrder: [0, 1, 0, 0] })
+  })
+
+  it('uses only the active part of a shortened result', () => {
+    const project = solvedTwoLayers()
+    const first = segmentLengthMm(full[0].start, full[0].steps[0], project.frame) / 1000
+    const second = segmentLengthMm(full[1].start, full[1].steps[0], project.frame) / 1000
+    const shortened = withThreadLength(project, first + second + 1e-9, new Float32Array(project.frame.simResolution ** 2))
+    expect(activeLines(shortened.result!)).toEqual({
+      sequences: [{ start: full[0].start, steps: full[0].steps.slice(0, 1) }, full[1]],
+      lineOrder: [0, 1],
+    })
+  })
+
+  it('has no resume lines for old results without the full solve', () => {
+    expect(activeLines(buildProject().result!)).toBeUndefined()
+  })
+
+  it('adds the extra meters to the thread length in use', () => {
+    const project = { ...solvedTwoLayers(), result: { ...solvedTwoLayers().result!, metersPerLayer: [1200.4, 799.3] } }
+    expect(extendedTarget(project, 500)).toBe(2500)
   })
 })

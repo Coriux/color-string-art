@@ -1,5 +1,6 @@
 import { hexToLinearRgb } from '../engine/color.ts'
 import type { SolveRequest } from '../engine/solveRequest.ts'
+import type { ResumeLines } from '../engine/solver.ts'
 import { applyAdjustments, neutralAdjustments } from './imageAdjustments.ts'
 import { effectiveWeights } from './imageInput.ts'
 import { projectEngine } from './project.ts'
@@ -11,11 +12,18 @@ export const solverTarget = (croppedTarget: Float32Array, project: Pick<Project,
 export const solverWeights = (weights: Float32Array, project: Pick<Project, 'focusMode'>): Float32Array =>
   effectiveWeights(weights, project.focusMode === true)
 
-export const solveRequestFor = (project: Project, target: Float32Array, weights: Float32Array): SolveRequest =>
+export const solveRequestFor = (project: Project, target: Float32Array, weights: Float32Array, resumeFrom?: ResumeLines): SolveRequest =>
   projectEngine(project) === 'classic'
     ? {
         engine: 'classic',
-        input: { frame: project.frame, target, targetResolution: project.frame.simResolution, weights, totalBudgetMeters: project.totalBudgetMeters },
+        input: {
+          frame: project.frame,
+          target,
+          targetResolution: project.frame.simResolution,
+          weights,
+          totalBudgetMeters: project.totalBudgetMeters,
+          ...(resumeFrom === undefined ? {} : { resumeFrom }),
+        },
       }
     : {
         engine: 'layered',
@@ -28,5 +36,6 @@ export const solveRequestFor = (project: Project, target: Float32Array, weights:
           metric: project.metric,
           totalBudgetMeters: project.totalBudgetMeters,
           layerBudgetMeters: project.threads.map((_, layer) => project.layerBudgetMeters[layer]),
+          ...(resumeFrom === undefined ? {} : { resumeFrom }),
         },
       }

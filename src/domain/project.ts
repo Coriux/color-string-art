@@ -1,5 +1,5 @@
 import type { ErrorMetric, FrameConfig, LayerSequence, SolverEngine, Thread } from '../engine/types.ts'
-import type { SolveResult } from '../engine/solver.ts'
+import type { ResumeLines, SolveResult } from '../engine/solver.ts'
 import type { PinNumbering } from './pinNumbering.ts'
 import { areAdjustmentsValid, isNeutralAdjustments, neutralAdjustments } from './imageAdjustments.ts'
 import type { ImageAdjustments } from './imageAdjustments.ts'
@@ -493,3 +493,13 @@ export const withThreadLength = (project: Project, meters: number, weights: Floa
     archivedResults: archiveCurrentResult(project, sequencesHash),
   }
 }
+
+export const activeLines = (result: ProjectResult): ResumeLines | undefined => {
+  const fullSolve = fullSolveOf(result)
+  if (fullSolve === undefined) return undefined
+  const activeLineCount = result.linesPerLayer.reduce((total, lines) => total + lines, 0)
+  return { sequences: result.sequences, lineOrder: fullSolve.lineOrder.slice(0, activeLineCount) }
+}
+
+export const extendedTarget = (project: Project, extraMeters: number): number =>
+  Math.round((project.result?.metersPerLayer ?? []).reduce((total, meters) => total + meters, 0)) + extraMeters

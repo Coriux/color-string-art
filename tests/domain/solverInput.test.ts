@@ -76,3 +76,18 @@ describe('solveRequestFor', () => {
     })
   })
 })
+
+describe('solveRequestFor with resume lines', () => {
+  const resumeFrom = { sequences: [{ start: { pin: 1, direction: 'cw' as const }, steps: [] }], lineOrder: [] }
+  const project = createProject('Test', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
+
+  it('passes resume lines to the classic request', () => {
+    const request = solveRequestFor(withEngine(project, 'classic'), new Float32Array(3), new Float32Array(1), resumeFrom)
+    expect(request.input.resumeFrom).toBe(resumeFrom)
+  })
+
+  it('passes resume lines to the layered request', () => {
+    const request = solveRequestFor({ ...project, threads: [{ id: 'a', name: 'Red', hex: '#ff0000' }] }, new Float32Array(3), new Float32Array(1), resumeFrom)
+    expect(request.input.resumeFrom).toBe(resumeFrom)
+  })
+})
