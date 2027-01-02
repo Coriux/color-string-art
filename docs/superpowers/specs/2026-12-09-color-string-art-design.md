@@ -72,7 +72,8 @@ Referenz-Repos (nur Ideen, kein Code übernommen): `halfmonty/StringArtGenerator
 - Jeder Schritt: für jede Farbe alle gültigen Ziel-Pins bewerten (Mindestabstand Default 20 Pins, kein direktes Zurück), beste (Farbe, Linie) wählen, Simulation aktualisieren.
 - Abbruch, wenn keine Linie mehr Gewinn bringt oder Linien-/Meter-Budget erreicht.
 - Fehlerbewertung (seit 02.01.2027): Standard für neue Projekte ist OKLab (wahrnehmungsnah, Dunkles und Kontrast bleiben erhalten); lineares RGB bleibt unter „Advanced“ wählbar. Gespeicherte Projekte behalten ihre Metrik.
-- Fadenziel (seit 02.01.2027): neue Projekte rechnen bis 2 km Gesamtfaden (vorher 5 km). Der Lauf endet am Ziel oder früher, falls keine Linie mehr Gewinn bringt; danach lässt sich der Faden per Regler ohne Neuberechnung kürzen.
+- Farbgewicht: Im OKLab-Fehler zählen Farbunterschiede (a/b) fünffach: Fehler = ΔL² + 5 · (Δa² + Δb²), fest, ohne Regler. Ohne Gewicht gewinnt Schwarz auch in hellen, gesättigten Flächen (Himmel, Blüten), und helle Farben bekamen bis 2 km keine Linie. Reine Schwarz-/Grau-Paletten auf Weiß sind davon unberührt, weil ihre Mischung keinen Farbanteil hat.
+- Fadenziel (seit 02.01.2027, unter „Advanced“ als „Thread target“): neue Projekte rechnen bis 2 km Gesamtfaden (vorher 5 km). Der Lauf endet am Ziel oder früher, falls keine Linie mehr Gewinn bringt; danach lässt sich der Faden per Regler ohne Neuberechnung kürzen.
 
 **Lehren aus dem Spike (müssen umgesetzt werden)**
 - **Wahrnehmungsnähere Fehlerbewertung** als reines lineares RGB (Spike: Ergebnis zu blass, Orange kam kaum vor, Schwarz wurde als Allzweck-Abdunkler verbraucht). Ansatz z. B. Fehler in einem wahrnehmungsnahen Farbraum (OKLab o. ä.) oder vorab weichgezeichnete Vergleichsbasis. Konkrete Wahl: Builder, mit Vergleichsbildern belegt.
