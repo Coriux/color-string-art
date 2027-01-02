@@ -4,30 +4,18 @@ import type { ErrorMetric, FrameConfig, LayerSequence, Rgb } from './types.ts'
 
 export type { ErrorMetric }
 
-const COVERAGE_TABLE_SIZE = 4096
-
 export function threadCoverageFor(frame: FrameConfig, resolution: number): number {
   const pixelSizeMm = frame.hoopDiameterMm / resolution
   return Math.min(1, frame.threadDiameterMm / pixelSizeMm)
 }
 
-function buildCoverageTable(threadCoverage: number): Float32Array {
-  const table = new Float32Array(COVERAGE_TABLE_SIZE)
-  for (let count = 0; count < COVERAGE_TABLE_SIZE; count++) {
-    table[count] = 1 - Math.pow(1 - threadCoverage, count)
-  }
-  return table
-}
-
-function coverageForCount(table: Float32Array, threadCoverage: number, count: number): number {
-  if (count < COVERAGE_TABLE_SIZE) return table[count]
+export function coverageForCount(threadCoverage: number, count: number): number {
   return 1 - Math.pow(1 - threadCoverage, count)
 }
 
 export function meanCoverageOf(sequences: LayerSequence[], frame: FrameConfig, weights: Float32Array): number {
   const resolution = frame.simResolution
   const threadCoverage = threadCoverageFor(frame, resolution)
-  const table = buildCoverageTable(threadCoverage)
   const countsPerLayer = countThreadsPerLayer(sequences, frame, resolution)
   const pixelCount = resolution * resolution
   let sum = 0
@@ -36,7 +24,7 @@ export function meanCoverageOf(sequences: LayerSequence[], frame: FrameConfig, w
     if (weights[pixel] <= 0) continue
     let transparency = 1
     for (const counts of countsPerLayer) {
-      transparency *= 1 - coverageForCount(table, threadCoverage, counts[pixel])
+      transparency *= 1 - coverageForCount(threadCoverage, counts[pixel])
     }
     sum += 1 - transparency
     weighted++
@@ -48,9 +36,8 @@ export class LayerStack {
   private readonly pixelCount: number
   private readonly layerCount: number
   private readonly colorChannels: Float32Array
-  private readonly coverageTable: Float32Array
-  private readonly threadCoverage: number
-  private readonly counts: Uint16Array
+  private readonly threadKeep: number
+  private readonly keeps: Float64Array
   private readonly composite: Float32Array
   private readonly pixelError: Float64Array
   private readonly targetComparable: Float32Array
@@ -71,7 +58,7 @@ export class LayerStack {
   ) {
     this.pixelCount = resolution * resolution
     this.layerCount = layerColors.length
-    this.threadCoverage = threadCoverage
+    this.threadKeep = 1 - threadCoverage
     this.weights = weights
     this.metric = metric
     this.backgroundRgb = background
@@ -79,8 +66,7 @@ export class LayerStack {
     layerColors.forEach((color, layer) => {
       this.colorChannels.set(color, layer * 3)
     })
-    this.coverageTable = buildCoverageTable(threadCoverage)
-    this.counts = new Uint16Array(this.pixelCount * this.layerCount)
+    this.keeps = new Float64Array(this.pixelCount * this.layerCount).fill(1)
     this.composite = new Float32Array(this.pixelCount * 3)
     this.pixelError = new Float64Array(this.pixelCount)
     this.targetComparable = new Float32Array(this.pixelCount * 3)
@@ -103,23 +89,25 @@ export class LayerStack {
     }
   }
 
-  gainForSegment(layer: number, pixels: Int32Array, count: number): number {
+  gainForSegment(layer: number, pixels: Int32Array, count: number, lengthFactor: number): number {
+    const segmentKeep = this.keepFor(lengthFactor)
     let gain = 0
     for (let index = 0; index < count; index++) {
       const pixel = pixels[index]
       if (this.weights[pixel] <= 0) continue
-      this.foldPixel(pixel, layer, 1)
+      this.foldPixel(pixel, layer, segmentKeep)
       const newError = this.errorOf(pixel, this.scratch[0], this.scratch[1], this.scratch[2])
       gain += this.pixelError[pixel] - newError
     }
     return gain
   }
 
-  applySegment(layer: number, pixels: Int32Array, count: number): void {
+  applySegment(layer: number, pixels: Int32Array, count: number, lengthFactor: number): void {
+    const segmentKeep = this.keepFor(lengthFactor)
     for (let index = 0; index < count; index++) {
       const pixel = pixels[index]
-      this.foldPixel(pixel, layer, 1)
-      this.counts[pixel * this.layerCount + layer]++
+      this.foldPixel(pixel, layer, segmentKeep)
+      this.keeps[pixel * this.layerCount + layer] *= segmentKeep
       const base = pixel * 3
       this.composite[base] = this.scratch[0]
       this.composite[base + 1] = this.scratch[1]
@@ -151,7 +139,7 @@ export class LayerStack {
       let transparency = 1
       const base = pixel * this.layerCount
       for (let layer = 0; layer < this.layerCount; layer++) {
-        transparency *= 1 - this.coverageOf(this.counts[base + layer])
+        transparency *= this.keeps[base + layer]
       }
       sum += 1 - transparency
       weighted++
@@ -159,20 +147,19 @@ export class LayerStack {
     return weighted === 0 ? 0 : sum / weighted
   }
 
-  private coverageOf(count: number): number {
-    return coverageForCount(this.coverageTable, this.threadCoverage, count)
+  private keepFor(lengthFactor: number): number {
+    return Math.pow(this.threadKeep, lengthFactor)
   }
 
-  private foldPixel(pixel: number, extraLayer: number, extraCount: number): void {
+  private foldPixel(pixel: number, extraLayer: number, extraKeep: number): void {
     let red = this.backgroundRgb[0]
     let green = this.backgroundRgb[1]
     let blue = this.backgroundRgb[2]
     const base = pixel * this.layerCount
     for (let layer = 0; layer < this.layerCount; layer++) {
-      const count = this.counts[base + layer] + (layer === extraLayer ? extraCount : 0)
-      if (count === 0) continue
-      const coverage = this.coverageOf(count)
-      const keep = 1 - coverage
+      const keep = this.keeps[base + layer] * (layer === extraLayer ? extraKeep : 1)
+      if (keep === 1) continue
+      const coverage = 1 - keep
       const colorBase = layer * 3
       red = red * keep + this.colorChannels[colorBase] * coverage
       green = green * keep + this.colorChannels[colorBase + 1] * coverage

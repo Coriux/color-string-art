@@ -4,6 +4,7 @@ import {
   pinCenter,
   pinGap,
   rasterizeSegment,
+  segmentLengthFactor,
   segmentLengthMm,
 } from '../../src/engine/geometry.ts'
 import type { FrameConfig } from '../../src/engine/types.ts'
@@ -64,4 +65,12 @@ test('pinGap wraps around', () => {
   expect(pinGap(283, 5, 288)).toBe(10)
   expect(pinGap(0, 144, 288)).toBe(144)
   expect(pinGap(7, 7, 288)).toBe(0)
+})
+
+test('segment length factor is the length per rasterized pixel: 1 on the axes, √2 at 45°', () => {
+  expect(segmentLengthFactor(0, 0, 10, 0)).toBeCloseTo(1, 9)
+  expect(segmentLengthFactor(0, 0, 0, -7)).toBeCloseTo(1, 9)
+  expect(segmentLengthFactor(0, 0, 5, 5)).toBeCloseTo(Math.SQRT2, 9)
+  expect(segmentLengthFactor(0, 0, 4, 3)).toBeCloseTo(5 / 4, 9)
+  expect(segmentLengthFactor(3, 3, 3, 3)).toBe(1)
 })

@@ -1,6 +1,6 @@
 import { linearToSrgb } from './color.ts'
 import { countThreadsPerLayer } from './geometry.ts'
-import { threadCoverageFor } from './layerStack.ts'
+import { coverageForCount, threadCoverageFor } from './layerStack.ts'
 import type { FrameConfig, LayerSequence, Rgb } from './types.ts'
 
 const OUTSIDE_VALUE = 0xee
@@ -38,7 +38,7 @@ export function renderPreview(
       for (let layer = 0; layer < countsPerLayer.length; layer++) {
         const count = countsPerLayer[layer][pixel]
         if (count === 0) continue
-        const coverage = 1 - Math.pow(1 - threadCoverage, count)
+        const coverage = coverageForCount(threadCoverage, count)
         const keep = 1 - coverage
         const color = layerColors[layer]
         red = red * keep + color[0] * coverage

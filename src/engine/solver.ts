@@ -1,4 +1,4 @@
-import { contactPoint, pinCenter, pinGap, rasterizeSegment, segmentLengthMm } from './geometry.ts'
+import { contactPoint, pinCenter, pinGap, rasterizeSegment, segmentLengthFactor, segmentLengthMm } from './geometry.ts'
 import { LayerStack, threadCoverageFor } from './layerStack.ts'
 import type { ErrorMetric } from './layerStack.ts'
 import type { FrameConfig, LayerSequence, Rgb, StringStep, WrapDirection } from './types.ts'
@@ -70,7 +70,7 @@ export function solve(
 
   function gainBetween(layer: number, fromX: number, fromY: number, toX: number, toY: number) {
     const count = rasterizeSegment(fromX, fromY, toX, toY, resolution, raster)
-    return stack.gainForSegment(layer, raster, count)
+    return stack.gainForSegment(layer, raster, count, segmentLengthFactor(fromX, fromY, toX, toY))
   }
 
   function chooseStartPin(layer: number): number {
@@ -190,7 +190,7 @@ export function solve(
     const [departX, departY] = contactPoint(current.pin, current.direction, 'depart', frame, resolution)
     const [arriveX, arriveY] = contactPoint(step.pin, step.direction, 'arrive', frame, resolution)
     const count = rasterizeSegment(departX, departY, arriveX, arriveY, resolution, raster)
-    stack.applySegment(layer, raster, count)
+    stack.applySegment(layer, raster, count, segmentLengthFactor(departX, departY, arriveX, arriveY))
     previousPins[layer] = current.pin
     sequences[layer].steps.push(step)
     lineOrder.push(layer)

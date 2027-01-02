@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { contactPoint, pinGap, rasterizeSegment } from '../../src/engine/geometry.ts'
+import { meanCoverageOf } from '../../src/engine/layerStack.ts'
 import { solve } from '../../src/engine/solver.ts'
 import type { SolveInput, SolveProgress } from '../../src/engine/solver.ts'
 import type { FrameConfig, LayerSequence, Rgb } from '../../src/engine/types.ts'
@@ -165,4 +166,31 @@ test('records the global order of applied lines per layer', () => {
 test('line order is empty when no line improves the image', () => {
   const result = solve(baseInput({ target: targetWith(() => 1) }))
   expect(result.lineOrder).toEqual([])
+})
+
+function chordAngleDegrees(fromPin: number, toPin: number): number {
+  const [fromX, fromY] = contactPoint(fromPin, 'cw', 'depart', frame, resolution)
+  const [toX, toY] = contactPoint(toPin, 'cw', 'arrive', frame, resolution)
+  const degrees = (Math.atan2(toY - fromY, toX - fromX) * 180) / Math.PI
+  return ((degrees % 90) + 90) % 90
+}
+
+test('on a uniform gray target the solver does not prefer axis-aligned chords', () => {
+  const result = solve(baseInput({ target: targetWith(() => 0.5), totalBudgetMeters: 120 }))
+  const { start, steps } = result.sequences[0]
+  const pins = [start.pin, ...steps.map((step) => step.pin)]
+  let nearAxis = 0
+  for (let index = 1; index < pins.length; index++) {
+    const angle = chordAngleDegrees(pins[index - 1], pins[index])
+    if (angle < 15 || angle > 75) nearAxis++
+  }
+  expect(steps.length).toBeGreaterThan(100)
+  expect(nearAxis / steps.length).toBeLessThan(0.45)
+})
+
+test('solver coverage matches the coverage recomputed from its sequences', () => {
+  const weights = uniformWeights()
+  const result = solve(baseInput({ target: targetWith(() => 0.4), weights, layerColors: [black, [0.8, 0, 0]], totalBudgetMeters: 60 }))
+  expect(result.meanCoverage).toBeGreaterThan(0.02)
+  expect(result.meanCoverage).toBeCloseTo(meanCoverageOf(result.sequences, frame, weights), 4)
 })

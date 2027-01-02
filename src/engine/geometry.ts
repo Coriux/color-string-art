@@ -56,6 +56,11 @@ export function rasterizeSegment(
   return written
 }
 
+export function segmentLengthFactor(x0: number, y0: number, x1: number, y1: number): number {
+  const majorExtent = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))
+  return majorExtent === 0 ? 1 : Math.hypot(x1 - x0, y1 - y0) / majorExtent
+}
+
 export function segmentLengthMm(from: StringStep, to: StringStep, frame: FrameConfig): number {
   const resolution = frame.simResolution
   const [departX, departY] = contactPoint(from.pin, from.direction, 'depart', frame, resolution)
@@ -74,10 +79,10 @@ export function countThreadsPerLayer(
   sequences: LayerSequence[],
   frame: FrameConfig,
   resolution: number,
-): Uint16Array[] {
+): Float32Array[] {
   const raster = new Int32Array(2 * resolution)
   return sequences.map((sequence) => {
-    const counts = new Uint16Array(resolution * resolution)
+    const counts = new Float32Array(resolution * resolution)
     let previous = sequence.start
     for (const step of sequence.steps) {
       const [departX, departY] = contactPoint(
@@ -89,7 +94,8 @@ export function countThreadsPerLayer(
       )
       const [arriveX, arriveY] = contactPoint(step.pin, step.direction, 'arrive', frame, resolution)
       const written = rasterizeSegment(departX, departY, arriveX, arriveY, resolution, raster)
-      for (let index = 0; index < written; index++) counts[raster[index]]++
+      const lengthFactor = segmentLengthFactor(departX, departY, arriveX, arriveY)
+      for (let index = 0; index < written; index++) counts[raster[index]] += lengthFactor
       previous = step
     }
     return counts

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { rasterizeSegment } from '../../src/engine/geometry.ts'
+import { rasterizeSegment, segmentLengthFactor } from '../../src/engine/geometry.ts'
 import { LayerStack, threadCoverageFor } from '../../src/engine/layerStack.ts'
 import type { ErrorMetric } from '../../src/engine/layerStack.ts'
 import type { Rgb } from '../../src/engine/types.ts'
@@ -65,8 +65,8 @@ test('top layer wins: black layer (index 1) over yellow (index 0) on same pixels
   const blackOnTop = makeStack([yellow, black], 'linearRgb', target, 0.7)
   const yellowOnTop = makeStack([black, yellow], 'linearRgb', target, 0.7)
   for (let layer = 0; layer < 2; layer++) {
-    blackOnTop.applySegment(layer, segment, resolution)
-    yellowOnTop.applySegment(layer, segment, resolution)
+    blackOnTop.applySegment(layer, segment, resolution, 1)
+    yellowOnTop.applySegment(layer, segment, resolution, 1)
   }
   const pixel = 8 * resolution + 8
   const blackOnTopComposite = blackOnTop.compositeLinear()
@@ -90,9 +90,10 @@ test.each<ErrorMetric>(['linearRgb', 'oklab'])(
       const y1 = Math.floor(random() * resolution)
       const count = rasterizeSegment(x0, y0, x1, y1, resolution, pixels)
       const before = stack.totalError()
-      const gain = stack.gainForSegment(layer, pixels, count)
+      const lengthFactor = segmentLengthFactor(x0, y0, x1, y1)
+      const gain = stack.gainForSegment(layer, pixels, count, lengthFactor)
       expect(stack.totalError()).toBe(before)
-      stack.applySegment(layer, pixels, count)
+      stack.applySegment(layer, pixels, count, lengthFactor)
       const expected = before - stack.totalError()
       expect(Math.abs(gain - expected)).toBeLessThan(1e-6 * Math.max(1, Math.abs(expected)))
     }
@@ -104,7 +105,7 @@ test('meanCoverage is 0 for empty stack and grows monotonically', () => {
   expect(stack.meanCoverage()).toBe(0)
   let previous = 0
   for (let row = 0; row < resolution; row++) {
-    stack.applySegment(row % 2, rowSegment(row), resolution)
+    stack.applySegment(row % 2, rowSegment(row), resolution, 1)
     const coverage = stack.meanCoverage()
     expect(coverage).toBeGreaterThanOrEqual(previous)
     previous = coverage
@@ -123,4 +124,28 @@ test('threadCoverageFor is thread diameter over pixel size, capped at 1', () => 
   }
   expect(threadCoverageFor(frame, 400)).toBeCloseTo(0.22 / (630 / 400), 9)
   expect(threadCoverageFor(frame, 10000)).toBe(1)
+})
+
+function totalDarkness(composite: Float32Array): number {
+  let darkness = 0
+  for (let index = 0; index < composite.length; index++) darkness += 1 - composite[index]
+  return darkness
+}
+
+function darknessAfterSegment(x0: number, y0: number, x1: number, y1: number): number {
+  const size = 64
+  const appThreadCoverage = 0.22 / (630 / 400)
+  const stack = new LayerStack(size, [black], white, appThreadCoverage, new Float32Array(size * size * 3), new Float32Array(size * size).fill(1), 'linearRgb')
+  const pixels = new Int32Array(2 * size)
+  const count = rasterizeSegment(x0, y0, x1, y1, size, pixels)
+  stack.applySegment(0, pixels, count, segmentLengthFactor(x0, y0, x1, y1))
+  return totalDarkness(stack.compositeLinear())
+}
+
+test('a 45° segment darkens the stack as much as a horizontal segment of the same length', () => {
+  const length = 40
+  const horizontal = darknessAfterSegment(10, 30, 10 + length, 30)
+  const diagonal = darknessAfterSegment(10, 10, 10 + length / Math.SQRT2, 10 + length / Math.SQRT2)
+  expect(diagonal / horizontal).toBeGreaterThan(0.97)
+  expect(diagonal / horizontal).toBeLessThan(1.03)
 })

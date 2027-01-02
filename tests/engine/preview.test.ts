@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { linearToSrgb } from '../../src/engine/color.ts'
-import { contactPoint, rasterizeSegment } from '../../src/engine/geometry.ts'
+import { contactPoint, rasterizeSegment, segmentLengthFactor } from '../../src/engine/geometry.ts'
 import { LayerStack, threadCoverageFor } from '../../src/engine/layerStack.ts'
 import { renderPreview } from '../../src/engine/preview.ts'
 import type { FrameConfig, LayerSequence, Rgb } from '../../src/engine/types.ts'
@@ -86,7 +86,8 @@ test('preview at the simulation resolution matches the LayerStack composite with
     for (const step of sequence.steps) {
       const [departX, departY] = contactPoint(previous.pin, previous.direction, 'depart', smallFrame, resolution)
       const [arriveX, arriveY] = contactPoint(step.pin, step.direction, 'arrive', smallFrame, resolution)
-      stack.applySegment(layer, raster, rasterizeSegment(departX, departY, arriveX, arriveY, resolution, raster))
+      const count = rasterizeSegment(departX, departY, arriveX, arriveY, resolution, raster)
+      stack.applySegment(layer, raster, count, segmentLengthFactor(departX, departY, arriveX, arriveY))
       previous = step
     }
   })
@@ -103,4 +104,31 @@ test('preview at the simulation resolution matches the LayerStack composite with
   }
   expect(comparedPixels).toBeGreaterThan(pixelCount / 2)
   expect(preview.some((value, index) => index % 4 === 0 && value < 250)).toBe(true)
+})
+
+function totalLinearDarkness(pixels: Uint8ClampedArray, resolution: number): number {
+  let darkness = 0
+  const center = (resolution - 1) / 2
+  for (let y = 0; y < resolution; y++) {
+    for (let x = 0; x < resolution; x++) {
+      if (Math.hypot(x - center, y - center) > resolution / 2) continue
+      const base = (y * resolution + x) * 4
+      darkness += 1 - ((pixels[base] / 255) ** 2.2 + (pixels[base + 1] / 255) ** 2.2 + (pixels[base + 2] / 255) ** 2.2) / 3
+    }
+  }
+  return darkness
+}
+
+function singleChord(fromPin: number, toPin: number): LayerSequence[] {
+  return [{ start: { pin: fromPin, direction: 'cw' }, steps: [{ pin: toPin, direction: 'ccw' }] }]
+}
+
+test('a 45° chord darkens the preview as much as a horizontal chord of the same length', () => {
+  const resolution = 400
+  const halfGap = 50
+  const horizontal = renderPreview(singleChord(144 - halfGap, 144 + halfGap), [black], white, frame, resolution)
+  const diagonal = renderPreview(singleChord(180 - halfGap, 180 + halfGap), [black], white, frame, resolution)
+  const ratio = totalLinearDarkness(diagonal, resolution) / totalLinearDarkness(horizontal, resolution)
+  expect(ratio).toBeGreaterThan(0.97)
+  expect(ratio).toBeLessThan(1.03)
 })
