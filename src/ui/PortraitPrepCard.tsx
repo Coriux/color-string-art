@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { portraitPresetIds, portraitPrepLimits, smoothingLevels, withPreset } from '../domain/portraitPrep.ts'
 import type { PortraitPreset, PortraitPrepSettings, SmoothingLevel } from '../domain/portraitPrep.ts'
+import { PortraitNotice } from './PortraitNotice.tsx'
+import type { PortraitNoticeContent } from './PortraitNotice.tsx'
 import { subjectModelSizeLabel } from './subjectDetection.ts'
 import type { DetectionErrorKind, DetectionProgress, DetectionState, SupportVerdict } from './subjectDetection.ts'
 
@@ -14,6 +16,7 @@ export interface PortraitPrepCardProps {
   modelCached: boolean
   detection: DetectionState
   isPreparing: boolean
+  notice?: PortraitNoticeContent
   correcting: boolean
   correctionTool: CorrectionTool
   brushRadius: number
@@ -127,6 +130,7 @@ export function PortraitPrepCard(props: PortraitPrepCardProps) {
           {errorTexts[detection.kind]}
         </p>
       )}
+      {props.notice && <PortraitNotice notice={props.notice} />}
       {showControls && props.subjectMissing && (
         <p role="status" className="banner banner-warning">
           No subject found – paint it with Correct subject.

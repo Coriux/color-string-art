@@ -66,6 +66,20 @@ describe('createPrepClient', () => {
     await expect(pending).rejects.toThrow('out of memory')
   })
 
+  it('can run again after the worker could not be started', async () => {
+    const worker = new FakeWorker()
+    let attempts = 0
+    const client = createPrepClient(() => {
+      attempts++
+      if (attempts === 1) throw new Error('worker blocked')
+      return worker as unknown as Worker
+    })
+    await expect(client.run(request(1))).rejects.toThrow('worker blocked')
+    const retried = client.run(request(1))
+    worker.answer(0, [0.5])
+    expect(Array.from((await retried)!.target)).toEqual([0.5])
+  })
+
   it('terminates the worker on dispose', () => {
     const { worker, client } = setup()
     client.run(request(1))

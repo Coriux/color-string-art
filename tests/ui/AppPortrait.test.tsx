@@ -206,3 +206,42 @@ describe('App subject detection during a computation', () => {
     expect(screen.getByText(staleHint)).toBeTruthy()
   })
 })
+
+describe('App failed portrait preparation', () => {
+  const failedText = /portrait could not be prepared/i
+
+  it('shows the failure and recovers with Try again', async () => {
+    prepClientMock.run.mockRejectedValueOnce(new Error('boom'))
+    await openProject(preppedProject(), fullMask)
+    await settle()
+    expect(screen.getByRole('alert').textContent).toMatch(failedText)
+    expect(screen.queryByText('Preparing portrait…')).toBeNull()
+    expect(prepClientMock.run).toHaveBeenCalledTimes(1)
+    await click('Try again')
+    await settle()
+    expect(screen.queryByText(failedText)).toBeNull()
+    expect(screen.getByText('Importance brush')).toBeTruthy()
+  })
+
+  it('stays usable without the portrait prep', async () => {
+    prepClientMock.run.mockRejectedValue(new Error('boom'))
+    await openProject(preppedProject(), fullMask)
+    await settle()
+    await click('Compute')
+    expect(screen.getByText(failedText)).toBeTruthy()
+    await click('Switch off portrait prep')
+    expect(screen.getByRole('button', { name: 'Start computation' })).toBeTruthy()
+    expect(screen.queryByText(failedText)).toBeNull()
+  })
+
+  it('offers the retry in the Adjust step too', async () => {
+    prepClientMock.run.mockRejectedValueOnce(new Error('boom'))
+    await openProject(preppedProject(), fullMask)
+    await click('Adjust')
+    await settle()
+    expect(screen.getAllByText(failedText)).toHaveLength(1)
+    await click('Try again')
+    await settle()
+    expect(screen.queryByText(failedText)).toBeNull()
+  })
+})

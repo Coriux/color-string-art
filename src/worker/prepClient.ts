@@ -30,7 +30,11 @@ export function createPrepClient(createWorker: () => Worker = createDefaultWorke
   const post = (run: QueuedRun) => {
     running = run
     const message: PrepWorkerRequest = { id: run.id, request: run.request }
-    ensureWorker().postMessage(message)
+    try {
+      ensureWorker().postMessage(message)
+    } catch (error) {
+      finishRunning((failed) => failed.reject(error instanceof Error ? error : new Error(String(error))))
+    }
   }
 
   const finishRunning = (settle: (run: QueuedRun) => void) => {

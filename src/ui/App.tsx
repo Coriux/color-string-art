@@ -13,6 +13,7 @@ import { ImageStep } from './ImageStep.tsx'
 import type { ImageReadyPayload } from './ImageStep.tsx'
 import { MaskBrush } from './MaskBrush.tsx'
 import { PaletteStep } from './PaletteStep.tsx'
+import { PortraitNotice } from './PortraitNotice.tsx'
 import { RimSetup } from './RimSetup.tsx'
 import { SpinPanel } from './SpinPanel.tsx'
 import { StartScreen } from './StartScreen.tsx'
@@ -367,6 +368,7 @@ export default function App() {
           {preparingText}
         </p>
       )}
+      {hasImage && portrait.notice && needsAdjustedTarget && <PortraitNotice notice={portrait.notice} />}
       {hasImage && step === 'brush' && brushTarget && (
         <MaskBrush
           target={brushTarget}

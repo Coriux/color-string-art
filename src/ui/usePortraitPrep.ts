@@ -9,6 +9,7 @@ import type { GrayImage } from '../domain/subjectMask.ts'
 import { createPrepClient } from '../worker/prepClient.ts'
 import type { PrepClient } from '../worker/prepClient.ts'
 import type { PortraitPanel } from './AdjustStep.tsx'
+import type { PortraitNoticeContent } from './PortraitNotice.tsx'
 import { encodeMaskPng } from './maskPng.ts'
 import type { LoadedProjectData } from './projectFile.ts'
 import {
@@ -33,6 +34,7 @@ export interface PortraitPrepState {
   isActive: boolean
   preparedTarget: Float32Array | undefined
   isPreparing: boolean
+  notice: PortraitNoticeContent | undefined
   panel: PortraitPanel | undefined
 }
 
@@ -44,6 +46,7 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
   const [detectionEntry, setDetectionEntry] = useState<{ projectId: string | undefined; state: DetectionState }>({ projectId: undefined, state: idleDetection })
   const [modelCached, setModelCached] = useState(false)
   const [prepared, setPrepared] = useState<({ key: string } & PreparedTarget) | null>(null)
+  const [failedPrepKey, setFailedPrepKey] = useState('')
   const clientRef = useRef<PrepClient | null>(null)
   const cancelDetectionRef = useRef<(() => void) | null>(null)
   const prepInputRef = useRef<Omit<CachedPrepRequest, 'mask'> & { mask: GrayImage | undefined } | null>(null)
@@ -64,6 +67,8 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
   }, [isActive, project, settings, sourceKey, resolution])
   const current = prepared !== null && prepared.key === prepKey ? prepared : null
   const isPrepared = current !== null
+  const hasPrepFailed = isActive && !isPrepared && failedPrepKey === prepKey
+  const isPreparing = isActive && !isPrepared && !hasPrepFailed
 
   useEffect(() => {
     prepInputRef.current =
@@ -95,7 +100,7 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
   )
 
   useEffect(() => {
-    if (prepKey === '' || isPrepared) return
+    if (!isPreparing) return
     let isCurrent = true
     const timer = window.setTimeout(() => {
       const input = prepInputRef.current
@@ -106,13 +111,15 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
         .then((result) => {
           if (isCurrent && result) setPrepared({ key: prepKey, ...result })
         })
-        .catch(() => {})
+        .catch(() => {
+          if (isCurrent) setFailedPrepKey(prepKey)
+        })
     }, prepDelayMs)
     return () => {
       isCurrent = false
       window.clearTimeout(timer)
     }
-  }, [prepKey, isPrepared])
+  }, [prepKey, isPreparing])
 
   useEffect(() => {
     if (!project || !data) return
@@ -150,6 +157,11 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
     [data, subjectMask, onMaskChange, onSettingsChange, setDetection],
   )
 
+  const notice = useMemo((): PortraitNoticeContent | undefined => {
+    if (!settings || !hasPrepFailed) return undefined
+    return { kind: 'prepFailed', onRetry: () => setFailedPrepKey(''), onSwitchOff: () => onSettingsChange({ ...settings, enabled: false }) }
+  }, [settings, hasPrepFailed, onSettingsChange])
+
   const panel = useMemo((): PortraitPanel | undefined => {
     if (!project || !data || !settings) return undefined
     const hasMask = subjectMask !== undefined
@@ -161,7 +173,8 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
         support,
         modelCached,
         detection,
-        isPreparing: isActive && current === null,
+        isPreparing,
+        notice,
         onEnable() {
           const enabledSettings = { ...settings, enabled: true }
           onSettingsChange(enabledSettings)
@@ -187,7 +200,7 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
           }
         : undefined,
     }
-  }, [project, data, settings, subjectMask, support, modelCached, detection, isActive, current, onSettingsChange, onMaskChange, runDetection])
+  }, [project, data, settings, subjectMask, support, modelCached, detection, isPreparing, notice, current, onSettingsChange, onMaskChange, runDetection])
 
-  return { isActive, preparedTarget: current?.target, isPreparing: isActive && current === null, panel }
+  return { isActive, preparedTarget: current?.target, isPreparing, notice, panel }
 }
