@@ -17,6 +17,7 @@ import { contactPoint, countThreadsPerLayer, pinCenter, segmentLengthMm } from '
 import type { FrameConfig, LayerSequence } from '../../src/engine/types.ts'
 import { announce, buildSpinSteps } from '../../src/domain/spinSteps.ts'
 import { defaultPinNumbering } from '../../src/domain/pinNumbering.ts'
+import { truncateResult } from '../../src/domain/threadLength.ts'
 
 const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url))
 
@@ -139,11 +140,21 @@ const classicInput = (overrides: Partial<ClassicSolveInput> = {}): ClassicSolveI
   ...overrides,
 })
 
+const turnAt = (previousPin: number, pin: number, nextPin: number, frame: FrameConfig) => {
+  const [[ax, ay], [bx, by], [cx, cy]] = [previousPin, pin, nextPin].map((entry) => pinCenter(entry, frame, classicResolution))
+  return (bx - ax) * (cy - by) - (by - ay) * (cx - bx) > 0 ? 'cw' : 'ccw'
+}
+
+const sideOfLine = ([ax, ay]: number[], [bx, by]: number[], [px, py]: number[]) => (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+
+const segmentsCross = (a: number[], b: number[], c: number[], d: number[]) =>
+  sideOfLine(a, b, c) * sideOfLine(a, b, d) < 0 && sideOfLine(c, d, a) * sideOfLine(c, d, b) < 0
+
 const lengthsOf = (sequence: LayerSequence, frame: FrameConfig) =>
   sequence.steps.map((step, index) => segmentLengthMm(index === 0 ? sequence.start : sequence.steps[index - 1], step, frame) / 1000)
 
 describe('solveClassic', () => {
-  it('returns one black layer wound clockwise, mapped from the core sequence', () => {
+  it('returns one black layer mapped from the core sequence', () => {
     const input = classicInput()
     const result = solveClassic(input)
     const layout = classicLayout(smallFrame.pinCount)
@@ -158,9 +169,40 @@ describe('solveClassic', () => {
     expect(sequence.start).toEqual({ pin: layout.toAppPin(0), direction: 'cw' })
     const expectedPins = sequence.steps.map(() => layout.toAppPin(core.nextPin()))
     expect(sequence.steps.map((step) => step.pin)).toEqual(expectedPins)
-    expect(sequence.steps.every((step) => step.direction === 'cw')).toBe(true)
     expect(result.lineOrder).toEqual(sequence.steps.map(() => 0))
     expect(result.linesPerLayer).toEqual([sequence.steps.length])
+  })
+
+  it.each([72, 73, 90])('wraps every nail in the turning direction of the thread, the last one clockwise (%i pins)', (pinCount) => {
+    const frame = { ...smallFrame, pinCount }
+    const [{ start, steps }] = solveClassic(classicInput({ frame })).sequences
+    const path = [start, ...steps]
+    const expected = steps.map((step, index) => (index === steps.length - 1 ? 'cw' : turnAt(path[index].pin, step.pin, path[index + 2].pin, frame)))
+    expect(steps.map((step) => step.direction)).toEqual(expected)
+    expect(new Set(expected)).toEqual(new Set(['cw', 'ccw']))
+    expect(start.direction).toBe('cw')
+  })
+
+  it.each([72, 73, 288])('never crosses the arriving and the leaving thread at a nail (%i pins)', (pinCount) => {
+    const frame = { ...smallFrame, pinCount, minPinGap: 8 }
+    const [{ start, steps }] = solveClassic(classicInput({ frame })).sequences
+    const path = [start, ...steps]
+    const point = (index: number, role: 'arrive' | 'depart') => contactPoint(path[index].pin, path[index].direction, role, frame, classicResolution)
+    const crossings = path.filter(
+      (_, index) =>
+        index > 0 &&
+        index < path.length - 1 &&
+        segmentsCross(point(index - 1, 'depart'), point(index, 'arrive'), point(index, 'depart'), point(index + 1, 'arrive')),
+    )
+    expect(steps.length).toBeGreaterThan(50)
+    expect(crossings).toEqual([])
+  })
+
+  it('reports the meters of the final wrap directions, as the length slider counts them', () => {
+    const result = solveClassic(classicInput())
+    const counted = truncateResult({ sequences: result.sequences, lineOrder: result.lineOrder }, Infinity, smallFrame)
+    expect(result.metersPerLayer).toEqual(counted.metersPerLayer)
+    expect(truncateResult({ sequences: result.sequences, lineOrder: result.lineOrder }, 40, smallFrame).lineCount).toBe(result.lineOrder.length)
   })
 
   it('stops at the thread target with the app thread length', () => {
@@ -240,15 +282,27 @@ describe('solveClassic', () => {
 })
 
 describe('classic result in String mode', () => {
-  it('announces the mapped app pins clockwise, starting at three o\'clock for 288 pins', () => {
-    const frame = frameWith(288)
-    const result = solveClassic(classicInput({ frame, weights: new Float32Array(400 * 400).fill(1), totalBudgetMeters: 20 }))
-    const spinSteps = buildSpinSteps(result.sequences, [{ id: 'schwarz', name: 'Black', hex: '#151515' }], defaultPinNumbering, 288)
+  const frame = frameWith(288)
+  const thread = { id: 'schwarz', name: 'Black', hex: '#151515' }
+  const solved = () => solveClassic(classicInput({ frame, weights: new Float32Array(400 * 400).fill(1), totalBudgetMeters: 20 }))
+
+  it('starts at three o\'clock for 288 pins and announces each pin with its wrap direction', () => {
+    const { sequences } = solved()
+    const spinSteps = buildSpinSteps(sequences, [thread], defaultPinNumbering, 288)
     expect(announce(spinSteps[0], 'long')).toBe('Black. Start at pin 72.')
-    const wraps = spinSteps.slice(1)
-    expect(wraps.length).toBe(result.sequences[0].steps.length)
-    wraps.forEach((step, index) => {
-      expect(announce(step, 'long')).toBe(`${result.sequences[0].steps[index].pin}, clockwise`)
-    })
+    expect(spinSteps.slice(1).map((step) => announce(step, 'long'))).toEqual(
+      sequences[0].steps.map(({ pin, direction }) => `${pin}, ${direction === 'cw' ? 'clockwise' : 'counterclockwise'}`),
+    )
+    expect(new Set(sequences[0].steps.map((step) => step.direction))).toEqual(new Set(['cw', 'ccw']))
+  })
+
+  it('announces the turn seen on the rim even when the pins are numbered counterclockwise from another start', () => {
+    const spinSteps = buildSpinSteps(solved().sequences, [thread], { pinZeroIndex: 100, direction: 'ccw', firstLabel: 1 }, 288)
+    const labels = spinSteps.map((step) => (step.kind === 'wrap' ? step.pinLabel : step.startPinLabel))
+    const rimPins = labels.map((label) => (100 - (label - 1) + 288) % 288)
+    for (let index = 1; index < spinSteps.length - 1; index++) {
+      const turn = turnAt(rimPins[index - 1], rimPins[index], rimPins[index + 1], frame)
+      expect(announce(spinSteps[index], 'long')).toBe(`${labels[index]}, ${turn === 'cw' ? 'clockwise' : 'counterclockwise'}`)
+    }
   })
 })

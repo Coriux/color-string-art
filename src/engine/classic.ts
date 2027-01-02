@@ -1,5 +1,5 @@
 import { linearToSrgb } from './color.ts'
-import { segmentLengthMm } from './geometry.ts'
+import { openHookDirection, segmentLengthMm } from './geometry.ts'
 import { meanCoverageOf } from './layerStack.ts'
 import type { ResumeLines, SolveProgress, SolveResult } from './solver.ts'
 import type { FrameConfig, LayerSequence, StringStep } from './types.ts'
@@ -218,7 +218,7 @@ export interface ClassicSolveInput {
 }
 
 const PROGRESS_INTERVAL = 50
-const WRAP_DIRECTION = 'cw'
+const OPEN_END_DIRECTION = 'cw'
 
 export function solveClassic(
   input: ClassicSolveInput,
@@ -236,11 +236,15 @@ export function solveClassic(
   )
   const budget = input.totalBudgetMeters ?? Infinity
   const maxLines = input.maxLines ?? classicLineLimit
-  const start: StringStep = resumed?.start ?? { pin: layout.toAppPin(solver.pin), direction: WRAP_DIRECTION }
+  const start: StringStep = resumed?.start ?? { pin: layout.toAppPin(solver.pin), direction: OPEN_END_DIRECTION }
   const steps: StringStep[] = []
+  const lineMeters = (from: StringStep, to: StringStep): number => segmentLengthMm(from, to, frame) / 1000
+  const stepBefore = (index: number): StringStep => (index === 0 ? start : steps[index - 1])
+  let metersBeforeLastLine = 0
   let meters = 0
   for (const step of resumed?.steps ?? []) {
-    meters += segmentLengthMm(steps.length === 0 ? start : steps[steps.length - 1], step, frame) / 1000
+    metersBeforeLastLine = meters
+    meters += lineMeters(stepBefore(steps.length), step)
     solver.applyPin(layout.toClassicPin(step.pin))
     steps.push(step)
   }
@@ -265,11 +269,22 @@ export function solveClassic(
     if (steps.length >= maxLines) return finish('lineLimit')
     const classicPin = solver.nextPin()
     if (classicPin < 0) return finish('noGain')
-    const step: StringStep = { pin: layout.toAppPin(classicPin), direction: WRAP_DIRECTION }
-    const lengthMeters = segmentLengthMm(steps.length === 0 ? start : steps[steps.length - 1], step, frame) / 1000
-    if (meters + lengthMeters > budget) return finish('budget')
+    const step: StringStep = { pin: layout.toAppPin(classicPin), direction: OPEN_END_DIRECTION }
+    const lastIndex = steps.length - 1
+    let from = start
+    let metersBeforeStep = 0
+    if (lastIndex >= 0) {
+      const beforeLast = stepBefore(lastIndex)
+      const { pin } = steps[lastIndex]
+      from = { pin, direction: openHookDirection(beforeLast.pin, pin, step.pin, frame.pinCount) }
+      metersBeforeStep = metersBeforeLastLine + lineMeters(beforeLast, from)
+    }
+    const metersWithStep = metersBeforeStep + lineMeters(from, step)
+    if (metersWithStep > budget) return finish('budget')
+    if (lastIndex >= 0) steps[lastIndex] = from
     steps.push(step)
-    meters += lengthMeters
+    metersBeforeLastLine = metersBeforeStep
+    meters = metersWithStep
     if (steps.length % PROGRESS_INTERVAL === 0) onProgress?.(snapshot())
   }
 }

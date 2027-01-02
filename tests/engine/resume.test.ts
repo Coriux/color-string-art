@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { solveClassic } from '../../src/engine/classic.ts'
 import { solve } from '../../src/engine/solver.ts'
+import { truncateResult } from '../../src/domain/threadLength.ts'
 import type { SolveInput, SolveResult } from '../../src/engine/solver.ts'
 import type { FrameConfig, Rgb } from '../../src/engine/types.ts'
 
@@ -85,12 +86,14 @@ describe('resuming from given lines', () => {
     expect(result.lineOrder.length).toBeGreaterThan(3)
   })
 
-  it('classic solver keeps hand-made lines and continues from the last pin', () => {
-    const classicLines = { sequences: [{ start: { pin: 18, direction: 'cw' as const }, steps: [{ pin: 50, direction: 'cw' as const }, { pin: 3, direction: 'cw' as const }] }], lineOrder: [0, 0] }
+  it('classic solver keeps hand-made lines and only re-wraps the last nail towards the new line', () => {
+    const classicLines = { sequences: [{ start: { pin: 18, direction: 'cw' as const }, steps: [{ pin: 50, direction: 'ccw' as const }, { pin: 3, direction: 'cw' as const }] }], lineOrder: [0, 0] }
     const result = solveClassic({ ...classicInput(60), resumeFrom: classicLines })
     expect(result.sequences[0].start).toEqual(classicLines.sequences[0].start)
-    expect(result.sequences[0].steps.slice(0, 2)).toEqual(classicLines.sequences[0].steps)
     expect(result.sequences[0].steps.length).toBeGreaterThan(2)
+    expect(result.sequences[0].steps[0]).toEqual({ pin: 50, direction: 'ccw' })
+    const nextPin = result.sequences[0].steps[2].pin
+    expect(result.sequences[0].steps[1]).toEqual({ pin: 3, direction: nextPin > 50 ? 'ccw' : 'cw' })
     expect(result.sequences[0].steps[2].pin).not.toBe(3)
   })
 })
@@ -104,4 +107,21 @@ describe('extending a classic result', () => {
     expect(comparable(extended)).toEqual(comparable(fresh))
     expect(extended.metersPerLayer[0]).toBeCloseTo(fresh.metersPerLayer[0], 9)
   }, 60_000)
+
+  it('continues a shortened result exactly like a fresh run', () => {
+    const fresh = solveClassic(classicInput(300))
+    for (const meters of [100, 101, 102, 103]) {
+      const { sequences, lineOrder } = resumeOf(fresh)
+      const shortened = truncateResult({ sequences, lineOrder }, meters, frame)
+      const extended = solveClassic({ ...classicInput(300), resumeFrom: { sequences: shortened.sequences, lineOrder: lineOrder.slice(0, shortened.lineCount) } })
+      expect(comparable(extended)).toEqual(comparable(fresh))
+      expect(extended.metersPerLayer).toEqual(fresh.metersPerLayer)
+    }
+  })
+
+  it.each([100, 101, 102, 103])('sets the wrap direction of the former last nail when extending (%i m)', (meters) => {
+    const first = solveClassic(classicInput(meters))
+    const extended = solveClassic({ ...classicInput(150), resumeFrom: resumeOf(first) })
+    expect(comparable(extended)).toEqual(comparable(solveClassic(classicInput(150))))
+  })
 })
