@@ -272,6 +272,17 @@ describe('hashSequences', () => {
 })
 
 describe('withNewResult', () => {
+  it('describes the inputs of the computation, not inputs that changed while it ran', () => {
+    const solvedFrom = { ...buildProject(), result: undefined }
+    const edited = { ...solvedFrom, name: 'Renamed', crop: { left: 5, top: 5, size: 50 } }
+    const next = withNewResult(edited, buildSolveResult(sequencesA), solvedFrom)
+    expect(next.name).toBe('Renamed')
+    expect(next.crop).toEqual(edited.crop)
+    expect(isResultCurrent(next)).toBe(true)
+    expect(hasSecondaryInputChanged(next)).toBe(true)
+    expect(hasSecondaryInputChanged({ ...next, crop: solvedFrom.crop })).toBe(false)
+  })
+
   it('keeps old progress under old hash and starts new hash without progress', () => {
     const project = buildProject()
     const oldHash = hashSequences(sequencesA)

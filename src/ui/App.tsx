@@ -259,6 +259,9 @@ export default function App() {
     () => (croppedTarget && adjustments && needsAdjustedTarget ? solverTarget(croppedTarget, { adjustments }) : undefined),
     [croppedTarget, adjustments, needsAdjustedTarget],
   )
+  const [lastTarget, setLastTarget] = useState<Float32Array | undefined>(undefined)
+  if (adjustedTarget && adjustedTarget !== lastTarget) setLastTarget(adjustedTarget)
+  const computeStepTarget = adjustedTarget ?? (isSolving ? lastTarget : undefined)
   const focusedWeights = useMemo(
     () => (paintedWeights && needsSolverWeights ? solverWeights(paintedWeights, { focusMode }) : undefined),
     [paintedWeights, focusMode, needsSolverWeights],
@@ -393,10 +396,10 @@ export default function App() {
           onChange={(change) => commitProject(change, false)}
         />
       )}
-      {hasImage && step === 'compute' && adjustedTarget && focusedWeights && (
+      {hasImage && step === 'compute' && computeStepTarget && focusedWeights && (
         <ComputeStep
           project={project}
-          target={adjustedTarget}
+          target={computeStepTarget}
           weights={focusedWeights}
           onRunningChange={setIsSolving}
           onProjectChange={(next) => {

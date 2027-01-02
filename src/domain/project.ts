@@ -445,7 +445,7 @@ const archiveCurrentResult = (project: Project, nextHash: string): Record<string
   return { ...project.archivedResults, [previous.sequencesHash]: archived }
 }
 
-export const withNewResult = (project: Project, result: SolveResult): Project => {
+export const withNewResult = (project: Project, result: SolveResult, solvedFrom: Project = project): Project => {
   const sequencesHash = hashSequences(result.sequences)
   const fullSolve: FullSolve = { sequences: result.sequences, lineOrder: result.lineOrder }
   return {
@@ -458,11 +458,11 @@ export const withNewResult = (project: Project, result: SolveResult): Project =>
       sequencesHash,
       fullSequences: result.sequences,
       lineOrder: result.lineOrder,
-      fullMeters: truncateResult(fullSolve, Infinity, project.frame).totalMeters,
-      inputFingerprint: resultInputFingerprint(project),
-      secondaryInputFingerprint: secondaryInputFingerprint(project),
-      inputThreads: project.threads,
-      inputFrame: project.frame,
+      fullMeters: truncateResult(fullSolve, Infinity, solvedFrom.frame).totalMeters,
+      inputFingerprint: resultInputFingerprint(solvedFrom),
+      secondaryInputFingerprint: secondaryInputFingerprint(solvedFrom),
+      inputThreads: solvedFrom.threads,
+      inputFrame: solvedFrom.frame,
     },
     progressBySequencesHash: { ...project.progressBySequencesHash },
     archivedResults: archiveCurrentResult(project, sequencesHash),

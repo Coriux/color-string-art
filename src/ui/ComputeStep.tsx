@@ -225,7 +225,7 @@ export function ComputeStep({ project, target, weights, onProjectChange, onRunni
       cancelRef.current = run.cancel
       const solved = await run.result
       setStopReason(solved.stoppedBecause)
-      onProjectChange(withNewResult({ ...projectRef.current, totalBudgetMeters: runProject.totalBudgetMeters }, solved))
+      onProjectChange(withNewResult({ ...projectRef.current, totalBudgetMeters: runProject.totalBudgetMeters }, solved, runProject))
     } catch (error) {
       if (error instanceof SolveCancelledError) setStopReason('cancelled')
       else setErrorMessage(error instanceof Error ? error.message : 'The computation failed.')
