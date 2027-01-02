@@ -25,6 +25,8 @@ const renderStep = (colorfulPalette: boolean, onColorfulPaletteChange = vi.fn())
       background="#FFFFFF"
       threads={[]}
       colorfulPalette={colorfulPalette}
+      engine="layered"
+      onEngineChange={vi.fn()}
       onBackgroundChange={vi.fn()}
       onThreadsChange={vi.fn()}
       onColorfulPaletteChange={onColorfulPaletteChange}
@@ -60,5 +62,56 @@ describe('PaletteStep colorful suggestion', () => {
     await waitFor(() => expect(suggestButton.disabled).toBe(false))
     fireEvent.click(suggestButton)
     expect(vi.mocked(suggestPalette).mock.calls[0][8]).toEqual({ colorful: colorfulPalette })
+  })
+})
+
+const renderWithEngine = (engine: 'layered' | 'classic', onEngineChange = vi.fn()) => {
+  render(
+    <PaletteStep
+      target={new Float32Array(resolution * resolution * 3).fill(0.3)}
+      weights={new Float32Array(resolution * resolution).fill(1)}
+      resolution={resolution}
+      background="#FFFFFF"
+      threads={engine === 'classic' ? [{ id: 'schwarz', name: 'Black', hex: '#151515' }] : []}
+      colorfulPalette={false}
+      engine={engine}
+      onEngineChange={onEngineChange}
+      onBackgroundChange={vi.fn()}
+      onThreadsChange={vi.fn()}
+      onColorfulPaletteChange={vi.fn()}
+    />,
+  )
+  return onEngineChange
+}
+
+describe('PaletteStep mode choice', () => {
+  it('offers color and classic black & white with the current mode pressed', () => {
+    renderWithEngine('layered')
+    expect(screen.getByRole('button', { name: 'Color (layered)' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Classic black & white' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText('Your 2019 algorithm: one black thread on a white board.')).toBeTruthy()
+  })
+
+  it('reports the chosen mode', () => {
+    const onEngineChange = renderWithEngine('layered')
+    fireEvent.click(screen.getByRole('button', { name: 'Classic black & white' }))
+    expect(onEngineChange).toHaveBeenCalledWith('classic')
+  })
+
+  it('shows thread and background as fixed in classic mode and hides the color tools', () => {
+    renderWithEngine('classic')
+    expect(screen.getByRole('button', { name: 'Classic black & white' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('Thread: Black (fixed)')).toBeTruthy()
+    expect(screen.getByText('Background: White (fixed)')).toBeTruthy()
+    expect(screen.queryByLabelText('Background Hex')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Suggest' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: switchName })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Library' })).toBeNull()
+  })
+
+  it('switches back to color', () => {
+    const onEngineChange = renderWithEngine('classic')
+    fireEvent.click(screen.getByRole('button', { name: 'Color (layered)' }))
+    expect(onEngineChange).toHaveBeenCalledWith('layered')
   })
 })

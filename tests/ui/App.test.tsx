@@ -125,6 +125,27 @@ describe('App steps', () => {
   })
 })
 
+describe('App classic mode', () => {
+  it('switches to classic black & white and back to the previous colors', async () => {
+    const project = { ...buildProject(), threads: [{ id: 'rot', name: 'Red', hex: '#C8102E' }], background: '#EEEEEE' }
+    storageMock.loadProject.mockResolvedValueOnce(undefined).mockResolvedValue(project)
+    await importFile(project)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Colors' })).toBeTruthy())
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Colors' })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Classic black & white' })))
+    expect(screen.getByText('Thread: Black (fixed)')).toBeTruthy()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Rim' })))
+    expect(storageMock.saveProject.mock.lastCall?.[0]).toMatchObject({ engine: 'classic', background: '#FFFFFF', threads: [{ id: 'schwarz' }] })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Colors' })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Color (layered)' })))
+    expect(screen.getByText(/Red/)).toBeTruthy()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Rim' })))
+    const saved = storageMock.saveProject.mock.lastCall?.[0] as Project
+    expect(saved).toMatchObject({ engine: 'layered', background: '#EEEEEE', threads: [{ id: 'rot' }] })
+    expect(saved.layeredPalette).toBeUndefined()
+  })
+})
+
 describe('App portrait prep', () => {
   const preppedProject = (): Project => ({
     ...buildProject(),

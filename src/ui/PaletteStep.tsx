@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { sortLightToDark, suggestPalette } from '../engine/palette.ts'
 import { hexToLinearRgb } from '../engine/color.ts'
-import type { Thread } from '../engine/types.ts'
+import type { SolverEngine, Thread } from '../engine/types.ts'
 import { storage } from '../platform/storage.ts'
 import { ColorField } from './ColorField.tsx'
 
@@ -12,6 +12,8 @@ interface PaletteStepProps {
   background: string
   threads: Thread[]
   colorfulPalette: boolean
+  engine: SolverEngine
+  onEngineChange: (engine: SolverEngine) => void
   onBackgroundChange: (hex: string) => void
   onThreadsChange: (threads: Thread[]) => void
   onColorfulPaletteChange: (colorfulPalette: boolean) => void
@@ -21,6 +23,11 @@ const minimumCount = 3
 const maximumCount = 6
 const defaultCount = 4
 const colorfulSwitchLabel = 'Colorful suggestion (favor distinct hues)'
+const engineOptions: { engine: SolverEngine; label: string }[] = [
+  { engine: 'layered', label: 'Color (layered)' },
+  { engine: 'classic', label: 'Classic black & white' },
+]
+const classicHint = 'Your 2019 algorithm: one black thread on a white board.'
 const colorfulSwitchHint = 'Picks at least two clearly colored threads with different hues and only one dark gray or black.'
 
 export function PaletteStep({
@@ -30,6 +37,8 @@ export function PaletteStep({
   background,
   threads,
   colorfulPalette,
+  engine,
+  onEngineChange,
   onBackgroundChange,
   onThreadsChange,
   onColorfulPaletteChange,
@@ -104,8 +113,42 @@ export function PaletteStep({
     setStatusMessage('Library saved.')
   }
 
+  const modeCard = (
+    <div className="card stack">
+      <h2>Mode</h2>
+      <div className="segmented">
+        {engineOptions.map((option) => (
+          <button key={option.engine} type="button" aria-pressed={engine === option.engine} onClick={() => onEngineChange(option.engine)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <p className="hint-text">{classicHint}</p>
+    </div>
+  )
+
+  if (engine === 'classic') {
+    return (
+      <section className="step-panel">
+        {modeCard}
+        <div className="card stack">
+          <h2>Thread and background</h2>
+          <p className="row-item">
+            <span className="swatch" style={{ background: threads[0]?.hex }} />
+            <span className="row-name">Thread: {threads[0]?.name ?? 'Black'} (fixed)</span>
+          </p>
+          <p className="row-item">
+            <span className="swatch" style={{ background: background }} />
+            <span className="row-name">Background: White (fixed)</span>
+          </p>
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section className="step-panel">
+      {modeCard}
       <div className="card stack">
         <h2>Background</h2>
         <ColorField label="Background" hex={background} onChange={onBackgroundChange} />
