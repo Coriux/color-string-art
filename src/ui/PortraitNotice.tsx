@@ -14,14 +14,14 @@ const detectingText = 'Finding the subject… Until it is found, the original ph
 export function PortraitNotice({ notice }: { notice: PortraitNoticeContent }) {
   if (notice.kind === 'detecting') {
     return (
-      <p role="status" className="banner">
+      <p role="status" className="portrait-notice banner">
         {detectingText}
       </p>
     )
   }
   if (notice.kind === 'noSubject') {
     return (
-      <div role="status" className="banner banner-warning stack">
+      <div role="status" className="portrait-notice banner banner-warning stack">
         <p>{noSubjectText}</p>
         <div className="button-row">
           {notice.onDetect && (
@@ -37,7 +37,7 @@ export function PortraitNotice({ notice }: { notice: PortraitNoticeContent }) {
     )
   }
   return (
-    <div role="alert" className="banner banner-danger stack">
+    <div role="alert" className="portrait-notice banner banner-danger stack">
       <p>{notice.kind === 'prepFailed' ? prepFailedText : detectionErrorTexts[notice.errorKind]}</p>
       <div className="button-row">
         <button type="button" className="button-small" onClick={notice.onRetry}>
