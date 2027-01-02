@@ -93,7 +93,7 @@ function gaussianKernel(sigma: number): Float32Array {
   return kernel
 }
 
-function gaussianBlur(values: Float32Array, size: number, sigma: number): Float32Array {
+function exactGaussianBlur(values: Float32Array, size: number, sigma: number): Float32Array {
   const kernel = gaussianKernel(sigma)
   const radius = (kernel.length - 1) / 2
   const horizontal = new Float32Array(values.length)
@@ -116,11 +116,32 @@ function gaussianBlur(values: Float32Array, size: number, sigma: number): Float3
   return result
 }
 
+const boxPassCount = 5
+
+function boxRadiiForGaussian(sigma: number): number[] {
+  const idealWidth = Math.sqrt((12 * sigma * sigma) / boxPassCount + 1)
+  let lowerWidth = Math.floor(idealWidth)
+  if (lowerWidth % 2 === 0) lowerWidth--
+  const upperWidth = lowerWidth + 2
+  const lowerPasses = Math.round((12 * sigma * sigma - boxPassCount * lowerWidth * lowerWidth - 4 * boxPassCount * lowerWidth - 3 * boxPassCount) / (-4 * lowerWidth - 4))
+  return Array.from({ length: boxPassCount }, (_, pass) => ((pass < lowerPasses ? lowerWidth : upperWidth) - 1) / 2)
+}
+
+const largeSigmaThreshold = 3
+
+function gaussianBlur(values: Float32Array, size: number, sigma: number): Float32Array {
+  if (sigma <= largeSigmaThreshold) return exactGaussianBlur(values, size, sigma)
+  return boxRadiiForGaussian(sigma).reduce((blurred, radius) => boxBlur(blurred, size, radius), values)
+}
+
 function maskedBlur(values: Float32Array, alpha: Float32Array, size: number, sigma: number): Float32Array {
   const blurredValues = gaussianBlur(values.map((value, index) => value * alpha[index]), size, sigma)
   const blurredAlpha = gaussianBlur(alpha, size, sigma)
   return blurredValues.map((value, index) => (blurredAlpha[index] > 1e-4 ? value / blurredAlpha[index] : values[index]))
 }
+
+const rangeLookupSize = 4096
+const maximumSquaredDifference = 3
 
 function maskedBilateral(rgb: Float32Array, alpha: Float32Array, size: number, spatialSigma: number, rangeSigma: number): Float32Array {
   const radius = Math.ceil(spatialSigma * 2)
@@ -130,6 +151,8 @@ function maskedBilateral(rgb: Float32Array, alpha: Float32Array, size: number, s
     for (let dx = -radius; dx <= radius; dx++) spatial[(dy + radius) * diameter + dx + radius] = Math.exp(-(dx * dx + dy * dy) / (2 * spatialSigma * spatialSigma))
   }
   const rangeFactor = -1 / (2 * rangeSigma * rangeSigma)
+  const rangeLookup = Float32Array.from({ length: rangeLookupSize + 1 }, (_, bin) => Math.exp(((bin / rangeLookupSize) * maximumSquaredDifference) * rangeFactor))
+  const lookupScale = rangeLookupSize / maximumSquaredDifference
   const result = Float32Array.from(rgb)
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -157,7 +180,7 @@ function maskedBilateral(rgb: Float32Array, alpha: Float32Array, size: number, s
           const weight =
             sampleAlpha *
             spatial[(dy + radius) * diameter + dx + radius] *
-            Math.exp((differenceRed * differenceRed + differenceGreen * differenceGreen + differenceBlue * differenceBlue) * rangeFactor)
+            rangeLookup[Math.min(rangeLookupSize, Math.round((differenceRed * differenceRed + differenceGreen * differenceGreen + differenceBlue * differenceBlue) * lookupScale))]
           sumRed += rgb[sample * 3] * weight
           sumGreen += rgb[sample * 3 + 1] * weight
           sumBlue += rgb[sample * 3 + 2] * weight
@@ -256,11 +279,18 @@ function contrastDelta(rgb: Float32Array, alpha: Float32Array, size: number, par
   return detailed.map((value, index) => value - luma[index])
 }
 
-export function stylizeSubject(image: PrepImage, parameters: PrepParameters): Uint8ClampedArray<ArrayBuffer> {
-  const { size, alpha } = image
-  const pixelCount = size * size
+export function smoothSubject(image: PrepImage, bilateralPasses: number): PrepImage {
   let rgb = image.rgb
-  for (let pass = 0; pass < parameters.bilateralPasses; pass++) rgb = maskedBilateral(rgb, alpha, size, bilateralSpatialShare * size, bilateralRangeSigma)
+  for (let pass = 0; pass < bilateralPasses; pass++) rgb = maskedBilateral(rgb, image.alpha, image.size, bilateralSpatialShare * image.size, bilateralRangeSigma)
+  return { ...image, rgb }
+}
+
+export const stylizeSubject = (image: PrepImage, parameters: PrepParameters): Uint8ClampedArray<ArrayBuffer> =>
+  composeSubject(smoothSubject(image, parameters.bilateralPasses), parameters)
+
+export function composeSubject(image: PrepImage, parameters: PrepParameters): Uint8ClampedArray<ArrayBuffer> {
+  const { size, alpha, rgb } = image
+  const pixelCount = size * size
   const delta = contrastDelta(rgb, alpha, size, parameters)
   const blurredAlpha = gaussianBlur(alpha, size, outlineSigmaShare * size)
   const result = new Uint8ClampedArray(pixelCount * 4)
@@ -277,5 +307,8 @@ export function stylizeSubject(image: PrepImage, parameters: PrepParameters): Ui
   return result
 }
 
+export const smoothedForPrep = (image: PrepImage, settings: PortraitPrepSettings): PrepImage =>
+  smoothSubject({ ...image, rgb: decontaminateEdges(image) }, prepParameters(settings).bilateralPasses)
+
 export const portraitPrep = (image: PrepImage, settings: PortraitPrepSettings): Uint8ClampedArray<ArrayBuffer> =>
-  stylizeSubject({ ...image, rgb: decontaminateEdges(image) }, prepParameters(settings))
+  composeSubject(smoothedForPrep(image, settings), prepParameters(settings))
