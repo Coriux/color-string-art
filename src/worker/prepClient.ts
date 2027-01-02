@@ -54,7 +54,7 @@ export function createPrepClient(createWorker: () => Worker = createDefaultWorke
       const response = event.data
       if (response.id !== running?.id) return
       if ('error' in response) finishRunning((run) => run.reject(new Error(response.error)))
-      else finishRunning((run) => run.resolve({ target: response.target, coverage: response.coverage }))
+      else finishRunning((run) => run.resolve({ target: response.target }))
     }
     worker.onerror = (event: ErrorEvent) => {
       event.preventDefault?.()

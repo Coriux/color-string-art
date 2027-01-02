@@ -21,7 +21,7 @@ describe('prepWorkSize', () => {
 })
 
 describe('prepareTarget', () => {
-  it('returns a linear target with the gray background and the subject coverage on the crop grid', () => {
+  it('returns a linear target with the gray background on the crop grid', () => {
     const resolution = 40
     const prepared = prepareTarget({
       image: { width, height, rgba },
@@ -31,11 +31,8 @@ describe('prepareTarget', () => {
       settings: { ...defaultPortraitPrep, enabled: true, backgroundGray: 108 },
     })
     expect(prepared.target.length).toBe(resolution * resolution * 3)
-    expect(prepared.coverage.length).toBe(resolution * resolution)
     const backgroundPixel = 20 * resolution + 35
     expect(prepared.target[backgroundPixel * 3]).toBeCloseTo(srgbToLinear(108 / 255), 3)
-    expect(prepared.coverage[backgroundPixel]).toBe(0)
-    expect(prepared.coverage[20 * resolution + 2]).toBeCloseTo(1)
   })
 })
 

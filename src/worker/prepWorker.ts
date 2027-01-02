@@ -8,7 +8,7 @@ self.onmessage = (event: MessageEvent<PrepWorkerRequest>) => {
   try {
     const prepared = preparer.prepare(request)
     const response: PrepWorkerResponse = { id, ...prepared }
-    self.postMessage(response, { transfer: [prepared.target.buffer, prepared.coverage.buffer] })
+    self.postMessage(response, { transfer: [prepared.target.buffer] })
   } catch (error) {
     const response: PrepWorkerResponse = { id, error: error instanceof Error ? error.message : String(error) }
     self.postMessage(response)

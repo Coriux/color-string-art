@@ -2,7 +2,7 @@ import { cropToTarget } from './imageInput.ts'
 import type { CropSquare } from './imageInput.ts'
 import { composeSubject, prepParameters, smoothedForPrep } from './portraitPrep.ts'
 import type { PortraitPrepSettings, PrepImage } from './portraitPrep.ts'
-import { extractPrepInput, subjectCoverage } from './subjectMask.ts'
+import { extractPrepInput } from './subjectMask.ts'
 import type { GrayImage } from './subjectMask.ts'
 
 export interface PrepSourceImage {
@@ -21,7 +21,6 @@ export interface PrepRequest {
 
 export interface PreparedTarget {
   target: Float32Array
-  coverage: Float32Array
 }
 
 const maximumWorkSize = 1000
@@ -35,13 +34,10 @@ export interface CachedPrepRequest extends PrepRequest {
 const smoothedSubjectOf = ({ image, mask, crop, resolution, settings }: PrepRequest): PrepImage =>
   smoothedForPrep(extractPrepInput(image.rgba, image.width, image.height, mask, crop, prepWorkSize(crop.size, resolution)), settings)
 
-function finishTarget(smoothed: PrepImage, { image, mask, crop, resolution, settings }: PrepRequest): PreparedTarget {
+function finishTarget(smoothed: PrepImage, { resolution, settings }: PrepRequest): PreparedTarget {
   const workSize = smoothed.size
   const prepped = composeSubject(smoothed, prepParameters(settings))
-  return {
-    target: cropToTarget(prepped, workSize, workSize, { left: 0, top: 0, size: workSize }, resolution),
-    coverage: subjectCoverage(mask, image.width, image.height, crop, resolution),
-  }
+  return { target: cropToTarget(prepped, workSize, workSize, { left: 0, top: 0, size: workSize }, resolution) }
 }
 
 export const prepareTarget = (request: PrepRequest): PreparedTarget => finishTarget(smoothedSubjectOf(request), request)

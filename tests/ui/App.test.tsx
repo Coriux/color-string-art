@@ -165,7 +165,7 @@ describe('App portrait prep', () => {
   }
 
   it('waits for the prepped photo before showing the brush and then uses it', async () => {
-    let finish: (value: { target: Float32Array; coverage: Float32Array }) => void = () => {}
+    let finish: (value: { target: Float32Array }) => void = () => {}
     prepClientMock.run.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     await openPrepped()
     await waitFor(() => expect(screen.getByText('Preparing portrait…')).toBeTruthy())
@@ -173,7 +173,7 @@ describe('App portrait prep', () => {
     const request = prepClientMock.run.mock.calls[0][0]
     expect(request.settings.enabled).toBe(true)
     expect(request.crop).toEqual(preppedProject().crop)
-    await act(async () => finish({ target: new Float32Array(3).fill(0.3), coverage: new Float32Array(1) }))
+    await act(async () => finish({ target: new Float32Array(3).fill(0.3) }))
     await waitFor(() => expect(screen.queryByText('Preparing portrait…')).toBeNull())
   })
 

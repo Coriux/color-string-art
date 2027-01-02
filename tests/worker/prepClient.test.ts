@@ -17,7 +17,7 @@ class FakeWorker {
   }
   answer(index: number, target: number[]) {
     const id = this.posted[index].id
-    this.onmessage?.({ data: { id, target: Float32Array.from(target), coverage: new Float32Array(1) } } as MessageEvent<PrepWorkerResponse>)
+    this.onmessage?.({ data: { id, target: Float32Array.from(target) } } as MessageEvent<PrepWorkerResponse>)
   }
 }
 
