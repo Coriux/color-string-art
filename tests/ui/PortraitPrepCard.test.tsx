@@ -74,6 +74,14 @@ describe('PortraitPrepCard switching on', () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ ...enabled, enabled: false })
   })
 
+  it('can still be switched off on a phone when it was saved switched on without a subject', () => {
+    const props = renderCard({ settings: enabled, support: { supported: false, reason: 'mobile' } })
+    const portraitSwitch = screen.getByRole('switch', { name: switchName }) as HTMLInputElement
+    expect(portraitSwitch.disabled).toBe(false)
+    fireEvent.click(portraitSwitch)
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ ...enabled, enabled: false })
+  })
+
   it('explains that phones cannot detect the subject and keeps the switch off', () => {
     renderCard({ support: { supported: false, reason: 'mobile' } })
     expect(screen.getByText(/needs a desktop computer/i)).toBeTruthy()

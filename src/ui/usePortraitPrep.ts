@@ -4,7 +4,7 @@ import type { Project } from '../domain/project.ts'
 import type { PortraitPrepSettings } from '../domain/portraitPrep.ts'
 import type { CachedPrepRequest, PreparedTarget } from '../domain/preparedTarget.ts'
 import { subjectImportanceRegion, subjectMarkKeyOf, withSubjectMark } from '../domain/subjectImportance.ts'
-import { subjectShare } from '../domain/subjectMask.ts'
+import { mergeStrokes, subjectShare, withCorrections } from '../domain/subjectMask.ts'
 import type { GrayImage } from '../domain/subjectMask.ts'
 import { createPrepClient } from '../worker/prepClient.ts'
 import type { PrepClient } from '../worker/prepClient.ts'
@@ -15,6 +15,7 @@ import type { LoadedProjectData } from './projectFile.ts'
 import {
   SubjectDetectionError,
   detectSubject,
+  downloadQuestion,
   isSubjectModelCached,
   removeSubjectModel,
   requestPersistentStorage,
@@ -26,7 +27,7 @@ interface PortraitPrepOptions {
   project: Project | undefined
   data: LoadedProjectData | null | undefined
   onSettingsChange: (settings: PortraitPrepSettings) => void
-  onMaskChange: (mask: GrayImage, maskPng: string, settings: PortraitPrepSettings) => void
+  onMaskChange: (mask: GrayImage, maskPng: string) => void
   onSubjectMarkChange: (weights: Float32Array, subjectMarkKey: string) => void
 }
 
@@ -36,6 +37,11 @@ export interface PortraitPrepState {
   isPreparing: boolean
   notice: PortraitNoticeContent | undefined
   panel: PortraitPanel | undefined
+}
+
+interface DetectionRun {
+  cancel: () => void
+  stroke: GrayImage | null
 }
 
 const prepDelayMs = 120
@@ -48,7 +54,8 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
   const [prepared, setPrepared] = useState<({ key: string } & PreparedTarget) | null>(null)
   const [failedPrepKey, setFailedPrepKey] = useState('')
   const clientRef = useRef<PrepClient | null>(null)
-  const cancelDetectionRef = useRef<(() => void) | null>(null)
+  const detectionRunRef = useRef<DetectionRun | null>(null)
+  const latestRef = useRef<{ settings: PortraitPrepSettings | undefined; subjectMask: GrayImage | undefined }>({ settings: undefined, subjectMask: undefined })
   const prepInputRef = useRef<Omit<CachedPrepRequest, 'mask'> & { mask: GrayImage | undefined } | null>(null)
   const support = useMemo(() => segmentationSupport(), [])
 
@@ -70,14 +77,25 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
   const hasPrepFailed = isActive && !isPrepared && failedPrepKey === prepKey
   const isPreparing = isActive && !isPrepared && !hasPrepFailed
 
+  const abandonDetection = useCallback(() => {
+    const run = detectionRunRef.current
+    detectionRunRef.current = null
+    run?.cancel()
+  }, [])
+
   useEffect(() => {
+    latestRef.current = { settings, subjectMask }
     prepInputRef.current =
       project && data && settings ? { sourceKey, image: data.image, mask: subjectMask, crop: project.crop, resolution, settings } : null
   })
 
-  useEffect(() => {
-    return () => cancelDetectionRef.current?.()
-  }, [projectId])
+  useEffect(
+    () => () => {
+      abandonDetection()
+      setDetectionEntry({ projectId: undefined, state: idleDetection })
+    },
+    [projectId, abandonDetection],
+  )
 
   useEffect(() => {
     let isCurrent = true
@@ -91,13 +109,7 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
     }
   }, [])
 
-  useEffect(
-    () => () => {
-      clientRef.current?.dispose()
-      cancelDetectionRef.current?.()
-    },
-    [],
-  )
+  useEffect(() => () => clientRef.current?.dispose(), [])
 
   useEffect(() => {
     if (!isPreparing) return
@@ -129,38 +141,53 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
     onSubjectMarkChange(withSubjectMark(data.weights, data.painted ?? new Uint8Array(data.weights.length), region), markKey)
   }, [project, data, subjectMask, resolution, onSubjectMarkChange])
 
-  const runDetection = useCallback(
-    (nextSettings: PortraitPrepSettings) => {
-      if (!data) return
-      cancelDetectionRef.current?.()
-      setDetection({ status: 'running', progress: null })
-      void requestPersistentStorage()
-      const run = detectSubject(data.image, (progress) => setDetection({ status: 'running', progress }))
-      cancelDetectionRef.current = run.cancel
-      run.result
-        .then((mask) => {
-          cancelDetectionRef.current = null
-          setDetection({ status: 'idle' })
-          setModelCached(true)
-          onMaskChange(mask, encodeMaskPng(mask), { ...nextSettings, enabled: true })
-        })
-        .catch((error: unknown) => {
-          cancelDetectionRef.current = null
-          const hasMask = subjectMask !== undefined
-          const kind = error instanceof SubjectDetectionError ? error.kind : 'failed'
-          const message = error instanceof Error ? error.message : String(error)
-          setDetection(kind === 'cancelled' ? idleDetection : { status: 'error', kind, message })
-          if (!hasMask) onSettingsChange({ ...nextSettings, enabled: false })
-          isSubjectModelCached().then(setModelCached).catch(() => {})
-        })
-    },
-    [data, subjectMask, onMaskChange, onSettingsChange, setDetection],
-  )
+  const image = data?.image
+  const runDetection = useCallback(() => {
+    if (!image) return
+    abandonDetection()
+    setDetection({ status: 'running', progress: null })
+    void requestPersistentStorage()
+    const detected = detectSubject(image, (progress) => setDetection({ status: 'running', progress }))
+    const run: DetectionRun = { cancel: detected.cancel, stroke: null }
+    detectionRunRef.current = run
+    detected.result
+      .then((mask) => {
+        if (detectionRunRef.current !== run) return
+        detectionRunRef.current = null
+        setDetection(idleDetection)
+        setModelCached(true)
+        const corrected = withCorrections(mask, latestRef.current.subjectMask ?? mask, run.stroke)
+        onMaskChange(corrected, encodeMaskPng(corrected))
+      })
+      .catch((error: unknown) => {
+        if (detectionRunRef.current !== run) return
+        detectionRunRef.current = null
+        const kind = error instanceof SubjectDetectionError ? error.kind : 'failed'
+        const message = error instanceof Error ? error.message : String(error)
+        setDetection(kind === 'cancelled' ? idleDetection : { status: 'error', kind, message })
+        const { settings: latestSettings, subjectMask: latestMask } = latestRef.current
+        if (!latestMask && latestSettings) onSettingsChange({ ...latestSettings, enabled: false })
+        isSubjectModelCached().then(setModelCached).catch(() => {})
+      })
+  }, [image, abandonDetection, onMaskChange, onSettingsChange, setDetection])
+
+  const detectAfterQuestion = useCallback(() => {
+    const latestSettings = latestRef.current.settings
+    if (!latestSettings || (!modelCached && !window.confirm(downloadQuestion))) return
+    onSettingsChange({ ...latestSettings, enabled: true })
+    runDetection()
+  }, [modelCached, onSettingsChange, runDetection])
 
   const notice = useMemo((): PortraitNoticeContent | undefined => {
-    if (!settings || !hasPrepFailed) return undefined
-    return { kind: 'prepFailed', onRetry: () => setFailedPrepKey(''), onSwitchOff: () => onSettingsChange({ ...settings, enabled: false }) }
-  }, [settings, hasPrepFailed, onSettingsChange])
+    if (!settings) return undefined
+    const onSwitchOff = () => onSettingsChange({ ...settings, enabled: false })
+    if (hasPrepFailed) return { kind: 'prepFailed', onRetry: () => setFailedPrepKey(''), onSwitchOff }
+    if (subjectMask) return undefined
+    if (detection.status === 'error') return { kind: 'detectionFailed', errorKind: detection.kind, onRetry: detectAfterQuestion }
+    if (!settings.enabled) return undefined
+    if (detection.status === 'running') return { kind: 'detecting' }
+    return { kind: 'noSubject', onDetect: support.supported ? detectAfterQuestion : undefined, onSwitchOff }
+  }, [settings, hasPrepFailed, subjectMask, detection, support, onSettingsChange, detectAfterQuestion])
 
   const panel = useMemo((): PortraitPanel | undefined => {
     if (!project || !data || !settings) return undefined
@@ -176,13 +203,12 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
         isPreparing,
         notice,
         onEnable() {
-          const enabledSettings = { ...settings, enabled: true }
-          onSettingsChange(enabledSettings)
-          if (!hasMask) runDetection(enabledSettings)
+          onSettingsChange({ ...settings, enabled: true })
+          if (!hasMask) runDetection()
         },
         onSettingsChange,
-        onDetectAgain: () => runDetection(settings),
-        onCancelDetection: () => cancelDetectionRef.current?.(),
+        onDetectAgain: runDetection,
+        onCancelDetection: () => detectionRunRef.current?.cancel(),
         onRemoveModel() {
           removeSubjectModel()
             .then(() => setModelCached(false))
@@ -196,7 +222,11 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
             sourceWidth: data.image.width,
             sourceHeight: data.image.height,
             crop: project.crop,
-            onMaskChange: (mask) => onMaskChange(mask, encodeMaskPng(mask), settings),
+            onMaskChange(mask, stroke) {
+              const run = detectionRunRef.current
+              if (run) run.stroke = mergeStrokes(run.stroke, stroke)
+              onMaskChange(mask, encodeMaskPng(mask))
+            },
           }
         : undefined,
     }

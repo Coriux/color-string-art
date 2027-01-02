@@ -4,12 +4,23 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { usePortraitPrep } from '../../src/ui/usePortraitPrep.ts'
 import { createProject } from '../../src/ui/projectFile.ts'
 import { defaultPortraitPrep } from '../../src/domain/portraitPrep.ts'
+import { SubjectDetectionError } from '../../src/ui/subjectDetection.ts'
+import type { GrayImage } from '../../src/domain/subjectMask.ts'
 import { subjectMarkKeyOf } from '../../src/domain/subjectImportance.ts'
 import type { Project } from '../../src/domain/project.ts'
 import type { LoadedProjectData } from '../../src/ui/projectFile.ts'
 
 const prepClientMock = vi.hoisted(() => ({ run: vi.fn(), dispose: vi.fn() }))
 
+const detectSubject = vi.hoisted(() => vi.fn())
+
+vi.mock('../../src/ui/maskPng.ts', () => ({ encodeMaskPng: () => 'data:image/png;base64,NEW' }))
+vi.mock('../../src/ui/subjectDetection.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/ui/subjectDetection.ts')>()),
+  segmentationSupport: () => ({ supported: true }),
+  isSubjectModelCached: async () => true,
+  detectSubject,
+}))
 vi.mock('../../src/worker/prepClient.ts', () => ({ createPrepClient: () => prepClientMock }))
 
 afterEach(() => {
@@ -49,11 +60,13 @@ interface HookProps {
 
 const renderPrep = (initialProps: HookProps) => {
   const onSubjectMarkChange = vi.fn()
+  const onSettingsChange = vi.fn()
+  const onMaskChange = vi.fn()
   const rendered = renderHook(
-    (props: HookProps) => usePortraitPrep({ ...props, onSettingsChange: vi.fn(), onMaskChange: vi.fn(), onSubjectMarkChange }),
+    (props: HookProps) => usePortraitPrep({ ...props, onSettingsChange, onMaskChange, onSubjectMarkChange }),
     { initialProps },
   )
-  return { ...rendered, onSubjectMarkChange }
+  return { ...rendered, onSubjectMarkChange, onSettingsChange, onMaskChange }
 }
 
 const resolvePrep = () => prepClientMock.run.mockImplementation(async () => ({ target: new Float32Array(3) }))
@@ -123,5 +136,58 @@ describe('usePortraitPrep preparation', () => {
     rerender({ project: { ...project, name: 'Kitten' }, data: buildData(evenWeights(1)) })
     await settle()
     expect(prepClientMock.run).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('usePortraitPrep detection', () => {
+  const pendingDetection = () => {
+    let finish: (mask: GrayImage) => void = () => {}
+    detectSubject.mockImplementation(() => {
+      let fail: (error: Error) => void = () => {}
+      const result = new Promise<GrayImage>((resolve, reject) => {
+        finish = resolve
+        fail = reject
+      })
+      return { result, cancel: () => fail(new SubjectDetectionError('cancelled', 'cancelled')) }
+    })
+    return (mask: GrayImage) => act(async () => finish(mask))
+  }
+
+  it('keeps subject corrections painted while the detection runs again', async () => {
+    resolvePrep()
+    const finish = pendingDetection()
+    const project = buildProject()
+    const { result, rerender, onMaskChange } = renderPrep({ project, data: buildData(evenWeights(1)) })
+    await act(async () => result.current.panel!.card.onDetectAgain())
+    const corrected: GrayImage = { width: 2, height: 2, values: new Uint8ClampedArray([255, 0, 255, 255]) }
+    const stroke: GrayImage = { width: 2, height: 2, values: new Uint8ClampedArray([255, 255, 0, 0]) }
+    act(() => result.current.panel!.correction!.onMaskChange(corrected, stroke))
+    rerender({ project, data: buildData(evenWeights(1), { subjectMask: corrected }) })
+    await finish({ width: 2, height: 2, values: new Uint8ClampedArray([0, 255, 0, 255]) })
+    expect(Array.from((onMaskChange.mock.lastCall![0] as GrayImage).values)).toEqual([255, 0, 0, 255])
+  })
+
+  it('takes over the detected subject unchanged when earlier corrections were not repeated', async () => {
+    resolvePrep()
+    const finish = pendingDetection()
+    const { result, onMaskChange } = renderPrep({ project: buildProject(), data: buildData(evenWeights(1)) })
+    act(() => result.current.panel!.correction!.onMaskChange(fullMask, fullMask))
+    await act(async () => result.current.panel!.card.onDetectAgain())
+    await finish(leftMask)
+    expect(onMaskChange.mock.lastCall![0]).toEqual(leftMask)
+  })
+
+  it('does not write into the next project when a detection ends because another photo was chosen', async () => {
+    resolvePrep()
+    pendingDetection()
+    const first = buildProject({ subjectMaskPng: undefined })
+    const data = buildData(evenWeights(1), { subjectMask: undefined })
+    const { result, rerender, onSettingsChange, onMaskChange } = renderPrep({ project: first, data })
+    await act(async () => result.current.panel!.card.onEnable())
+    onSettingsChange.mockClear()
+    rerender({ project: { ...first, id: 'next' }, data })
+    await settle(20)
+    expect(onSettingsChange).not.toHaveBeenCalled()
+    expect(onMaskChange).not.toHaveBeenCalled()
   })
 })

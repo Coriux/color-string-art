@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { portraitPresetIds, portraitPrepLimits, smoothingLevels, withPreset } from '../domain/portraitPrep.ts'
 import type { PortraitPreset, PortraitPrepSettings, SmoothingLevel } from '../domain/portraitPrep.ts'
+import { detectionErrorTexts, transparentFallback } from './detectionTexts.ts'
 import { PortraitNotice } from './PortraitNotice.tsx'
 import type { PortraitNoticeContent } from './PortraitNotice.tsx'
-import { subjectModelSizeLabel } from './subjectDetection.ts'
-import type { DetectionErrorKind, DetectionProgress, DetectionState, SupportVerdict } from './subjectDetection.ts'
+import { downloadQuestion, subjectModelSizeLabel } from './subjectDetection.ts'
+import type { DetectionProgress, DetectionState, SupportVerdict } from './subjectDetection.ts'
 
 export type CorrectionTool = 'add' | 'remove'
 
@@ -34,20 +35,11 @@ export interface PortraitPrepCardProps {
 const presetLabels: Record<PortraitPreset, string> = { portrait: 'Portrait', animal: 'Animal', painting: 'Painting' }
 const smoothingLabels: Record<SmoothingLevel, string> = { off: 'Off', light: 'Light', strong: 'Strong' }
 const introText = 'Gray background, soft dark outline and crisper details around your subject – the look that works best for portraits and animals.'
-const downloadQuestion = `Download subject detection (${subjectModelSizeLabel}, once)?\n\nIt is stored in this browser for next time. Your photo never leaves this device.`
-const transparentFallback = 'A PNG with a transparent background works instead.'
 const unsupportedTexts: Record<'mobile' | 'memory' | 'browser', string> = {
   mobile: `Automatic subject detection needs a desktop computer. ${transparentFallback}`,
   memory: `This device has too little memory for automatic subject detection. ${transparentFallback}`,
   browser: `This browser cannot run the subject detection. ${transparentFallback}`,
 }
-const errorTexts: Record<Exclude<DetectionErrorKind, 'cancelled'>, string> = {
-  memory: `Not enough memory for the subject detection on this device. Close other tabs and try again. ${transparentFallback}`,
-  network: 'The subject detection could not be downloaded. Check your connection and try again.',
-  unsupported: `This browser cannot run the subject detection. ${transparentFallback}`,
-  failed: `The subject detection failed. Try again. ${transparentFallback}`,
-}
-
 const progressText = (progress: DetectionProgress | null): string => {
   if (progress === null || progress.phase === 'loading') return 'Starting subject detection…'
   if (progress.phase === 'detecting') return 'Finding subject…'
@@ -80,7 +72,7 @@ function PrepSlider({ id, label, value, unit, limits, onChange }: PrepSliderProp
 }
 
 export function PortraitPrepCard(props: PortraitPrepCardProps) {
-  const { settings, hasMask, support, modelCached, detection, onSettingsChange } = props
+  const { settings, hasMask, support, modelCached, detection, notice, onSettingsChange } = props
   const [showCredits, setShowCredits] = useState(false)
   const canDetect = support.supported
   const isRunning = detection.status === 'running'
@@ -104,7 +96,7 @@ export function PortraitPrepCard(props: PortraitPrepCardProps) {
           type="checkbox"
           role="switch"
           checked={settings.enabled}
-          disabled={!canSwitchOn || isRunning}
+          disabled={(!settings.enabled && !canSwitchOn) || isRunning}
           onChange={(event) => handleSwitch(event.target.checked)}
         />
         <span>Portrait prep</span>
@@ -127,10 +119,10 @@ export function PortraitPrepCard(props: PortraitPrepCardProps) {
       )}
       {detection.status === 'error' && (
         <p role="alert" className="banner banner-danger">
-          {errorTexts[detection.kind]}
+          {detectionErrorTexts[detection.kind]}
         </p>
       )}
-      {props.notice && <PortraitNotice notice={props.notice} />}
+      {notice && (notice.kind === 'prepFailed' || notice.kind === 'noSubject') && <PortraitNotice notice={notice} />}
       {showControls && props.subjectMissing && (
         <p role="status" className="banner banner-warning">
           No subject found – paint it with Correct subject.

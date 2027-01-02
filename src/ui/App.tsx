@@ -180,10 +180,10 @@ export default function App() {
   const handlePortraitPrepChange = useCallback((portraitPrep: PortraitPrepSettings) => commitProject({ portraitPrep }, false), [commitProject])
 
   const handleSubjectMaskChange = useCallback(
-    (subjectMask: GrayImage, subjectMaskPng: string, portraitPrep: PortraitPrepSettings) => {
+    (subjectMask: GrayImage, subjectMaskPng: string) => {
       const current = openRef.current
       if (!current?.data) return
-      const project = { ...current.project, subjectMaskPng, portraitPrep }
+      const project = { ...current.project, subjectMaskPng }
       replaceOpen({ project, data: { ...current.data, subjectMask } })
       void saveProject(project)
     },

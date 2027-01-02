@@ -245,3 +245,91 @@ describe('App failed portrait preparation', () => {
     expect(screen.queryByText(failedText)).toBeNull()
   })
 })
+
+describe('App portrait prep without a detected subject', () => {
+  const noSubjectText = /no subject has been detected yet/i
+  const enabledWithoutMask = (): Project => buildProject({ portraitPrep: { ...defaultPortraitPrep, enabled: true } })
+
+  it('says so after opening and detects the subject from any step that uses the photo', async () => {
+    await openProject(enabledWithoutMask())
+    await click('Compute')
+    expect(screen.getByText(noSubjectText)).toBeTruthy()
+    expect(detectSubject).not.toHaveBeenCalled()
+    await click('Detect subject')
+    expect(detectSubject).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/finding the subject/i)).toBeTruthy()
+    expect(screen.queryByText(noSubjectText)).toBeNull()
+    await act(async () => finishDetection(fullMask))
+    await settle()
+    expect(prepClientMock.run).toHaveBeenCalled()
+    expect(lastSaved().portraitPrep?.enabled).toBe(true)
+    expect(lastSaved().subjectMaskPng).toBeTruthy()
+  })
+
+  it('can be switched off from the notice', async () => {
+    await openProject(enabledWithoutMask())
+    await click('Switch off portrait prep')
+    expect(screen.queryByText(noSubjectText)).toBeNull()
+    await click('Adjust')
+    expect((screen.getByRole('switch', { name: 'Portrait prep' }) as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('shows the same state once in the Adjust step', async () => {
+    await openProject(enabledWithoutMask())
+    await click('Adjust')
+    expect(screen.getAllByText(noSubjectText)).toHaveLength(1)
+    await click('Detect subject')
+    expect(detectSubject).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells outside the Adjust step that the detection failed and offers another try', async () => {
+    await openProject(enabledWithoutMask())
+    await click('Compute')
+    await click('Detect subject')
+    await act(async () => failDetection(new SubjectDetectionError('network', 'offline')))
+    expect(screen.getByRole('alert').textContent).toMatch(/could not be downloaded/)
+    await click('Try again')
+    expect(detectSubject).toHaveBeenCalledTimes(2)
+    await act(async () => finishDetection(fullMask))
+    await settle()
+    expect(lastSaved().portraitPrep?.enabled).toBe(true)
+  })
+})
+
+describe('App leaving a project during the first detection', () => {
+  it('stops the detection and offers it again when the project is reopened', async () => {
+    const project = buildProject()
+    storageMock.listProjects.mockResolvedValue([{ id: project.id, name: project.name, createdAt: project.createdAt }])
+    await openProject(project)
+    await click('Adjust')
+    await switchOnPortraitPrep()
+    await click('Project list')
+    expect(cancelDetection).toHaveBeenCalledTimes(1)
+    const saved = lastSaved()
+    expect(saved.portraitPrep?.enabled).toBe(true)
+    storageMock.loadProject.mockResolvedValue(saved)
+    await click(/^Open/)
+    await settle(20)
+    expect(screen.getByRole('button', { name: 'Detect subject' })).toBeTruthy()
+    expect(screen.queryByText(/finding the subject/i)).toBeNull()
+  })
+})
+
+describe('App changes during Detect again', () => {
+  const startDetectAgain = async () => {
+    await openProject({ ...preppedProject(), subjectMarkKey: '' }, fullMask)
+    await click('Adjust')
+    await settle()
+    await click('Detect again')
+  }
+
+  it('keeps settings that were changed while the detection ran', async () => {
+    await startDetectAgain()
+    const gray = () => screen.getByRole('slider', { name: 'Background gray' }) as HTMLInputElement
+    await act(async () => void fireEvent.change(gray(), { target: { value: '60' } }))
+    await act(async () => finishDetection({ width: 2, height: 2, values: new Uint8ClampedArray([255, 0, 0, 0]) }))
+    await settle()
+    expect(gray().value).toBe('60')
+    expect(lastSaved().portraitPrep?.backgroundGray).toBe(60)
+  })
+})

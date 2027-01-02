@@ -11,6 +11,8 @@ export const subjectModel = {
 
 export const subjectModelSizeLabel = `${Math.round(subjectModel.bytes / 1_000_000)} MB`
 
+export const downloadQuestion = `Download subject detection (${subjectModelSizeLabel}, once)?\n\nIt is stored in this browser for next time. Your photo never leaves this device.`
+
 export type DetectionProgress = { phase: 'download'; loaded: number; total: number } | { phase: 'loading' } | { phase: 'detecting' }
 
 export type DetectionBackend = 'webgpu' | 'wasm'
