@@ -4,8 +4,8 @@ import type { ErrorMetric, FrameConfig, LayerSequence, Rgb } from './types.ts'
 
 export type { ErrorMetric }
 
-const oklabChromaWeight = 5
-const oklabChromaScale = Math.sqrt(oklabChromaWeight)
+export const defaultChromaWeight = 5
+export const vividChromaWeight = 15
 
 export function threadCoverageFor(frame: FrameConfig, resolution: number): number {
   const pixelSizeMm = frame.hoopDiameterMm / resolution
@@ -47,6 +47,7 @@ export class LayerStack {
   private readonly backgroundRgb: Rgb
   private readonly weights: Float32Array
   private readonly metric: ErrorMetric
+  private readonly chromaScale: number
   private readonly scratch = new Float64Array(3)
   private readonly labScratch = new Float64Array(3)
 
@@ -58,12 +59,14 @@ export class LayerStack {
     target: Float32Array,
     weights: Float32Array,
     metric: ErrorMetric,
+    chromaWeight: number = defaultChromaWeight,
   ) {
     this.pixelCount = resolution * resolution
     this.layerCount = layerColors.length
     this.threadKeep = 1 - threadCoverage
     this.weights = weights
     this.metric = metric
+    this.chromaScale = Math.sqrt(chromaWeight)
     this.backgroundRgb = background
     this.colorChannels = new Float32Array(this.layerCount * 3)
     layerColors.forEach((color, layer) => {
@@ -78,8 +81,8 @@ export class LayerStack {
       if (metric === 'oklab') {
         linearRgbToOklabInto(this.labScratch, target[base], target[base + 1], target[base + 2])
         this.targetComparable[base] = this.labScratch[0]
-        this.targetComparable[base + 1] = this.labScratch[1] * oklabChromaScale
-        this.targetComparable[base + 2] = this.labScratch[2] * oklabChromaScale
+        this.targetComparable[base + 1] = this.labScratch[1] * this.chromaScale
+        this.targetComparable[base + 2] = this.labScratch[2] * this.chromaScale
       } else {
         this.targetComparable[base] = target[base]
         this.targetComparable[base + 1] = target[base + 1]
@@ -183,8 +186,8 @@ export class LayerStack {
     if (this.metric === 'oklab') {
       linearRgbToOklabInto(this.labScratch, red, green, blue)
       first = this.labScratch[0]
-      second = this.labScratch[1] * oklabChromaScale
-      third = this.labScratch[2] * oklabChromaScale
+      second = this.labScratch[1] * this.chromaScale
+      third = this.labScratch[2] * this.chromaScale
     }
     const d0 = first - this.targetComparable[base]
     const d1 = second - this.targetComparable[base + 1]
