@@ -146,6 +146,37 @@ describe('App importance brush', () => {
   })
 })
 
+describe('App subject detection while painting', () => {
+  it('keeps the brush open so that a running stroke is not lost', async () => {
+    let finishPrep: (result: { target: Float32Array }) => void = () => {}
+    prepClientMock.run.mockImplementation(() => new Promise((resolve) => (finishPrep = resolve)))
+    await openProject(buildProject())
+    await click('Adjust')
+    await switchOnPortraitPrep()
+    await click('Brush')
+    const brushElement = screen.getByText('Importance brush')
+    await act(async () => finishDetection(fullMask))
+    expect(screen.getByText('Preparing portrait…')).toBeTruthy()
+    expect(screen.getByText('Importance brush')).toBe(brushElement)
+    await settle()
+    await act(async () => finishPrep({ target: new Float32Array(resolution * resolution * 3).fill(0.3) }))
+    expect(screen.queryByText('Preparing portrait…')).toBeNull()
+    expect(screen.getByText('Importance brush')).toBe(brushElement)
+    expect(brush.props!.initialWeights[center]).toBe(4)
+  })
+
+  it('never shows the photo of another project in the brush', async () => {
+    await openProject(buildProject())
+    expect(screen.getByText('Importance brush')).toBeTruthy()
+    await click('Project list')
+    cleanup()
+    prepClientMock.run.mockImplementation(() => new Promise(() => {}))
+    await openProject({ ...preppedProject(), id: 'other' }, fullMask)
+    await settle()
+    expect(screen.queryByText('Importance brush')).toBeNull()
+  })
+})
+
 describe('App subject detection during a computation', () => {
   const solved: SolveResult = {
     sequences: [{ start: { pin: 0, direction: 'cw' }, steps: [{ pin: 30, direction: 'cw' }] }],

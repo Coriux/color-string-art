@@ -259,9 +259,12 @@ export default function App() {
     () => (croppedTarget && adjustments && needsAdjustedTarget ? solverTarget(croppedTarget, { adjustments }) : undefined),
     [croppedTarget, adjustments, needsAdjustedTarget],
   )
-  const [lastTarget, setLastTarget] = useState<Float32Array | undefined>(undefined)
-  if (adjustedTarget && adjustedTarget !== lastTarget) setLastTarget(adjustedTarget)
-  const computeStepTarget = adjustedTarget ?? (isSolving ? lastTarget : undefined)
+  const openProjectId = open?.project.id
+  const [lastShown, setLastShown] = useState<{ projectId: string | undefined; target: Float32Array } | null>(null)
+  if (adjustedTarget && adjustedTarget !== lastShown?.target) setLastShown({ projectId: openProjectId, target: adjustedTarget })
+  const previousTarget = lastShown?.projectId === openProjectId ? lastShown?.target : undefined
+  const brushTarget = adjustedTarget ?? previousTarget
+  const computeStepTarget = adjustedTarget ?? (isSolving ? previousTarget : undefined)
   const focusedWeights = useMemo(
     () => (paintedWeights && needsSolverWeights ? solverWeights(paintedWeights, { focusMode }) : undefined),
     [paintedWeights, focusMode, needsSolverWeights],
@@ -364,9 +367,9 @@ export default function App() {
           {preparingText}
         </p>
       )}
-      {hasImage && step === 'brush' && adjustedTarget && (
+      {hasImage && step === 'brush' && brushTarget && (
         <MaskBrush
-          target={adjustedTarget}
+          target={brushTarget}
           resolution={project.frame.simResolution}
           initialWeights={data.weights}
           focusMode={focusMode}
