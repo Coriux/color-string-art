@@ -22,20 +22,20 @@
     }
   ],
   "linesPerLayer": [
-    1126,
-    239,
-    365,
-    2216
+    1190,
+    653,
+    250,
+    1713
   ],
   "metersPerLayer": [
-    640.8,
-    124.7,
-    132.5,
-    1101.6
+    698.2,
+    366.6,
+    104.7,
+    830.2
   ],
-  "meanCoverage": 0.726,
+  "meanCoverage": 0.732,
   "stoppedBecause": "budget",
-  "runtimeSeconds": 183.8,
+  "runtimeSeconds": 101.1,
   "settings": {
     "colors": 4,
     "budgetMeters": 2000,
