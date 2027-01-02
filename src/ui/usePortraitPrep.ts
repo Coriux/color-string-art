@@ -49,7 +49,7 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
   const clientRef = useRef<PrepClient | null>(null)
   const cancelDetectionRef = useRef<(() => void) | null>(null)
   const weightsRef = useRef<Float32Array | undefined>(undefined)
-  const markedCoverageRef = useRef<Float32Array | null>(null)
+  const markedRef = useRef<{ key: string; coverage: Float32Array } | null>(null)
   const support = useMemo(() => segmentationSupport(), [])
 
   const projectId = project?.id
@@ -73,7 +73,7 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
 
 
   useEffect(() => {
-    markedCoverageRef.current = null
+    markedRef.current = null
     return () => cancelDetectionRef.current?.()
   }, [projectId])
 
@@ -117,23 +117,26 @@ export function usePortraitPrep({ project, data, onSettingsChange, onMaskChange,
 
   const markImportant = isActive && settings?.markSubjectImportant === true
   const coverage = current?.coverage
+  const cropKey = project ? JSON.stringify(project.crop) : ''
+  const coverageKey = `${sourceKey}|${cropKey}|${resolution}`
 
   useEffect(() => {
     const weights = weightsRef.current
     if (!weights) return
     if (markImportant && coverage) {
+      if (markedRef.current?.key === coverageKey) return
+      markedRef.current = { key: coverageKey, coverage }
       const next = withSubjectImportance(weights, coverage, resolution, true)
-      markedCoverageRef.current = coverage
       if (!sameWeights(next, weights)) onWeightsChange(next)
       return
     }
-    const marked = markedCoverageRef.current
+    const marked = markedRef.current
     if (!markImportant && marked) {
-      markedCoverageRef.current = null
-      const next = withSubjectImportance(weights, marked, resolution, false)
+      markedRef.current = null
+      const next = withSubjectImportance(weights, marked.coverage, resolution, false)
       if (!sameWeights(next, weights)) onWeightsChange(next)
     }
-  }, [markImportant, coverage, resolution, onWeightsChange])
+  }, [markImportant, coverage, coverageKey, resolution, onWeightsChange])
 
   const runDetection = useCallback(
     (nextSettings: PortraitPrepSettings) => {
