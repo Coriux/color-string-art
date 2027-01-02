@@ -1,11 +1,11 @@
 import type { ErrorMetric, FrameConfig, LayerSequence, SolverEngine, Thread } from '../engine/types.ts'
 import type { ResumeLines, SolveResult } from '../engine/solver.ts'
 import type { PinNumbering } from './pinNumbering.ts'
-import { areAdjustmentsValid, isNeutralAdjustments, neutralAdjustments } from './imageAdjustments.ts'
+import { adjustmentLimits, areAdjustmentsValid, isNeutralAdjustments, neutralAdjustments } from './imageAdjustments.ts'
 import type { ImageAdjustments } from './imageAdjustments.ts'
 import { defaultPortraitPrep, portraitPresetIds, portraitPrepLimits, smoothingLevels } from './portraitPrep.ts'
 import type { PortraitPrepSettings } from './portraitPrep.ts'
-import { meanCoverageOf } from '../engine/layerStack.ts'
+import { meanCoverageOf, vividChromaWeight } from '../engine/layerStack.ts'
 import { truncateResult } from './threadLength.ts'
 import { classicBackground, classicThread } from './threadLibrary.ts'
 import type { FullSolve } from './threadLength.ts'
@@ -63,7 +63,8 @@ export interface Project {
   layerBudgetMeters: (number | undefined)[]
   adjustments?: ImageAdjustments
   focusMode?: boolean
-  colorfulPalette?: boolean
+  vividColors?: boolean
+  adjustmentsEnabledBeforeVivid?: boolean
   subjectMaskPng?: string
   portraitPrep?: PortraitPrepSettings
   paintedMaskPng?: string
@@ -130,7 +131,37 @@ export const projectAdjustments = (project: Project): ImageAdjustments => projec
 
 export const projectFocusMode = (project: Project): boolean => project.focusMode === true
 
-export const projectColorfulPalette = (project: Project): boolean => project.colorfulPalette === true
+export const projectVividColors = (project: Project): boolean => project.vividColors === true
+
+export const projectChromaWeight = (project: Project): number | undefined =>
+  projectVividColors(project) && projectEngine(project) === 'layered' && project.metric === 'oklab' ? vividChromaWeight : undefined
+
+const vividSaturation = adjustmentLimits.saturation.max
+
+export const withVividColors = (project: Project, vividColors: boolean): Project => {
+  if (projectVividColors(project) === vividColors) return project
+  const { adjustmentsEnabledBeforeVivid, ...rest } = project
+  const adjustments = projectAdjustments(project)
+  if (vividColors) {
+    if (adjustments.saturation !== neutralAdjustments.saturation) return { ...rest, vividColors }
+    return {
+      ...rest,
+      vividColors,
+      adjustmentsEnabledBeforeVivid: adjustments.enabled,
+      adjustments: { ...adjustments, enabled: true, saturation: vividSaturation },
+    }
+  }
+  if (adjustmentsEnabledBeforeVivid === undefined || adjustments.saturation !== vividSaturation) return { ...rest, vividColors }
+  return {
+    ...rest,
+    vividColors,
+    adjustments: {
+      ...adjustments,
+      enabled: adjustments.enabled && adjustmentsEnabledBeforeVivid,
+      saturation: neutralAdjustments.saturation,
+    },
+  }
+}
 
 export const projectPortraitPrep = (project: Project): PortraitPrepSettings => project.portraitPrep ?? defaultPortraitPrep
 
@@ -144,6 +175,7 @@ const portraitPrepFingerprintFields = (project: Project): Record<string, unknown
 
 export const secondaryInputFingerprint = (project: Project): string => {
   const adjustments = projectAdjustments(project)
+  const chromaWeight = projectChromaWeight(project)
   return fnv1a(
     JSON.stringify({
       crop: project.crop,
@@ -153,6 +185,7 @@ export const secondaryInputFingerprint = (project: Project): string => {
       layerBudgetMeters: project.threads.map((_, layer) => project.layerBudgetMeters[layer] ?? null),
       ...(isNeutralAdjustments(adjustments) ? {} : { adjustments }),
       ...(projectFocusMode(project) ? { focusMode: true } : {}),
+      ...(chromaWeight === undefined ? {} : { chromaWeight }),
       ...portraitPrepFingerprintFields(project),
     }),
   )
@@ -411,7 +444,11 @@ export const parseProject = (json: string): Project => {
   const archivedResults = validateArchivedResults(fields.archivedResults)
   const adjustments = validateAdjustments(fields.adjustments)
   const focusMode = validateOptionalSwitch(fields.focusMode, 'focusMode')
-  const colorfulPalette = validateOptionalSwitch(fields.colorfulPalette, 'colorfulPalette')
+  const vividColors = validateOptionalSwitch(fields.vividColors, 'vividColors')
+  requireField(
+    fields.adjustmentsEnabledBeforeVivid === undefined || typeof fields.adjustmentsEnabledBeforeVivid === 'boolean',
+    'adjustmentsEnabledBeforeVivid',
+  )
   const portraitPrep = validatePortraitPrep(fields.portraitPrep)
   const engine = validateEngine(fields.engine)
   const layeredPalette = validateLayeredPalette(fields.layeredPalette)
@@ -419,7 +456,8 @@ export const parseProject = (json: string): Project => {
   requireField(fields.paintedMaskPng === undefined || isPngDataUrl(fields.paintedMaskPng), 'paintedMaskPng')
   requireField(fields.subjectMarkKey === undefined || typeof fields.subjectMarkKey === 'string', 'subjectMarkKey')
   const result = fields.result === undefined || fields.result === null ? undefined : validateResult(fields.result, false, 'result')
-  const project = { ...(fields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, colorfulPalette, portraitPrep, engine, progressBySequencesHash, archivedResults }
+  const { colorfulPalette: _colorfulPalette, ...supportedFields } = fields
+  const project = { ...(supportedFields as unknown as Project), frame, threads, layerBudgetMeters, adjustments, focusMode, vividColors, portraitPrep, engine, progressBySequencesHash, archivedResults }
   if (layeredPalette === undefined) delete project.layeredPalette
   else project.layeredPalette = layeredPalette
   if (result === undefined) delete project.result

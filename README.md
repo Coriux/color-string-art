@@ -21,9 +21,19 @@ npm run dev
 - New projects use perceptual color matching (OKLab) and aim at 2 km of thread. The run stops at the target, or earlier if no line improves the picture. Physical light mixing (linear RGB) and the thread target stay adjustable under Advanced; the thread can be shortened afterwards without recomputing, and "Add thread" (+250 m, +500 m, +1 km) continues the computation from the current lines instead of starting over.
 - In the OKLab error, color differences count five times (`ΔL² + 5 · (Δa² + Δb²)`), so light, saturated areas get colored thread instead of black. Black and gray palettes on white are unaffected.
 
+## Vivid colors
+
+The Colors step has a switch "Vivid colors" (off by default, hidden in Classic mode). It changes three things:
+
+- **Suggestion:** clearly colored threads from hue families that really occur in the picture, plus one dark thread. Uniform gray areas, such as the portrait prep background, no longer decide the palette. Black-and-white photos still get neutral threads only.
+- **Computation:** color differences count fifteen times instead of five (`ΔL² + 15 · (Δa² + Δb²)`, Perceptual color matching only). "Add thread" continues with the same weight; toggling the switch marks the result as outdated.
+- **Saturation:** switching on sets the Saturation slider in the Adjust step to +100 if it is at 0. Switching off puts it back to 0 if it is still at +100.
+
+With the switch off, results are identical to before.
+
 ## Classic black & white
 
-The Colors step offers "Classic black & white" next to the layered color mode: the original 2019 algorithm with one black thread on a white board. It works on the prepared photo in gray (crop, adjustments and portrait prep still apply) at 500 px, picks each next pin by the largest remaining darkness summed along the line, subtracts a fixed amount per line, blocks the last 20 pins and lays thread up to the thread target. The result is a normal single-thread sequence (clockwise wraps), so the length slider, String mode and progress work as usual. A golden test checks the engine pin for pin against the original script on a synthetic image (`tests/fixtures/classic-synthetic*`).
+The Colors step offers "Classic black & white" next to the layered color mode: the original 2019 algorithm with one black thread on a white board. It works on the prepared photo in gray (crop, adjustments and portrait prep still apply) at 500 px, picks each next pin by the largest remaining darkness summed along the line, subtracts a fixed amount per line, blocks the last 20 pins and lays thread up to the thread target. Each nail is wrapped in the direction the thread turns there (an open hook), so the arriving and the leaving thread do not cross at the nail. The result is a normal single-thread sequence, so the length slider, String mode and progress work as usual. A golden test checks the engine pin for pin against the original script on a synthetic image (`tests/fixtures/classic-synthetic*`).
 
 ## Specification
 

@@ -50,7 +50,7 @@ export const createProject = (
   layerBudgetMeters: [],
   adjustments: { ...neutralAdjustments },
   focusMode: false,
-  colorfulPalette: false,
+  vividColors: false,
   portraitPrep: { ...defaultPortraitPrep },
   subjectMarkKey: '',
   engine: 'layered',

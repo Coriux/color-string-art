@@ -97,8 +97,15 @@ describe('ComputeStep', () => {
     expect(screen.queryByText(/changed since this result was computed/)).toBeNull()
     unmount()
     renderStep({ ...project, metric: 'linearRgb' })
-    expect(screen.getByText('Crop, adjustments, mask, focus mode, metric or budgets changed since this result was computed – recompute to apply.')).toBeTruthy()
+    expect(screen.getByText('Crop, adjustments, vivid colors, mask, focus mode, metric or budgets changed since this result was computed – recompute to apply.')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Recompute' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('starts vivid color projects with the stronger color weight and asks for a recompute after toggling', () => {
+    renderStep({ ...buildProject(false), vividColors: true })
+    expect(screen.getByText(/vivid colors.*changed since this result was computed/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Recompute' }))
+    expect(startSolve.mock.calls[0][0]).toMatchObject({ engine: 'layered', input: { chromaWeight: 15 } })
   })
 
   it('does not stay locked and shows the error when starting the solver throws synchronously', async () => {

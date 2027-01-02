@@ -77,6 +77,25 @@ describe('solveRequestFor', () => {
   })
 })
 
+describe('solveRequestFor with vivid colors', () => {
+  const resumeFrom = { sequences: [{ start: { pin: 1, direction: 'cw' as const }, steps: [] }], lineOrder: [] }
+  const vivid = {
+    ...createProject('Test', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,'),
+    threads: [{ id: 'a', name: 'Red', hex: '#ff0000' }],
+    vividColors: true,
+  }
+
+  it('passes color weight 15 to new and resumed layered runs', () => {
+    expect(solveRequestFor(vivid, new Float32Array(3), new Float32Array(1)).input).toHaveProperty('chromaWeight', 15)
+    expect(solveRequestFor(vivid, new Float32Array(3), new Float32Array(1), resumeFrom).input).toMatchObject({ chromaWeight: 15, resumeFrom })
+  })
+
+  it('leaves the color weight out when vivid colors are off or the mode is classic', () => {
+    expect(solveRequestFor({ ...vivid, vividColors: false }, new Float32Array(3), new Float32Array(1)).input).not.toHaveProperty('chromaWeight')
+    expect(solveRequestFor(withEngine(vivid, 'classic'), new Float32Array(3), new Float32Array(1)).input).not.toHaveProperty('chromaWeight')
+  })
+})
+
 describe('solveRequestFor with resume lines', () => {
   const resumeFrom = { sequences: [{ start: { pin: 1, direction: 'cw' as const }, steps: [] }], lineOrder: [] }
   const project = createProject('Test', 'data:image/png;base64,', { left: 0, top: 0, size: 1 }, 'data:image/png;base64,')
